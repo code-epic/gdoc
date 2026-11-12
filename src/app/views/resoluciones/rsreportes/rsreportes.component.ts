@@ -128,12 +128,18 @@ export class RsreportesComponent implements OnInit, OnDestroy {
    * y decodificar entidades como &#176; (°)
    */
   public procesarAsuntoHtml(texto: any): SafeHtml {
-    if (!texto) {
+    if (!texto || (typeof texto === "string" && texto.trim() === "")) {
       return this.sanitizer.bypassSecurityTrustHtml(
-        '<span class="text-muted font-italic">Sin asunto registrado</span>'
+        '<span class="text-muted font-italic">Disponible</span>'
       );
     }
     let html = typeof texto === "string" ? texto : String(texto);
+
+    if (this.extraerTextoPlano(html).trim() === "") {
+      return this.sanitizer.bypassSecurityTrustHtml(
+        '<span class="text-muted font-italic">Disponible</span>'
+      );
+    }
 
     // Decodificar entidades específicas como &#176;, &amp;#176;, &deg;
     html = html
@@ -333,6 +339,7 @@ export class RsreportesComponent implements OnInit, OnDestroy {
         this.xAPI,
         (item: any) => {
           const rawContenido = item.contenido || item.asunto || "";
+          const plano = this.extraerTextoPlano(rawContenido);
           const mappedItem = {
             ...item,
             numero_resuelto: item.numero_resuelto || item.total_resueltos || "",
@@ -340,7 +347,7 @@ export class RsreportesComponent implements OnInit, OnDestroy {
             descripcion: item.descripcion || item.numero || "",
             contenido: rawContenido,
             contenido_html: this.procesarAsuntoHtml(rawContenido),
-            contenido_plano: this.extraerTextoPlano(rawContenido),
+            contenido_plano: plano || "Disponible",
             ultimo_firmado: item.ultimo_firmado || "",
           };
           this.lstFirmadasOriginal.push(mappedItem);
@@ -570,7 +577,7 @@ export class RsreportesComponent implements OnInit, OnDestroy {
           "#": i + 1,
           "N° Resuelto": e.numero_resuelto || "",
           Tipo: e.tipo || "",
-          "Asunto / Contenido": e.contenido_plano || e.contenido || e.asunto || "",
+          "Asunto / Contenido": e.contenido_plano || e.contenido || e.asunto || "Disponible",
           "Último Firmado": e.ultimo_firmado || "",
         });
       });
@@ -620,7 +627,7 @@ export class RsreportesComponent implements OnInit, OnDestroy {
           "#": i + 1,
           "N° Resuelto": e.numero_resuelto || "",
           Tipo: e.tipo || "",
-          "Asunto / Contenido": e.contenido_plano || e.contenido || e.asunto || "",
+          "Asunto / Contenido": e.contenido_plano || e.contenido || e.asunto || "Disponible",
           "Ultimo Firmado": e.ultimo_firmado || "",
         });
       });
@@ -662,7 +669,7 @@ export class RsreportesComponent implements OnInit, OnDestroy {
       index + 1,
       e.numero_resuelto || "-",
       e.tipo || "-",
-      e.contenido_plano || e.contenido || e.asunto || "-",
+      e.contenido_plano || e.contenido || e.asunto || "Disponible",
       e.ultimo_firmado
         ? e.ultimo_firmado.includes("T")
           ? e.ultimo_firmado.replace("T", " ").substring(0, 19)
