@@ -1,81 +1,77 @@
 <!-- Wrapper raíz para posicionamiento iOS-safe -->
 <div class="resueltos-root">
 
-<!-- Vista Principal: Explorador Master-Detail (Tablet-First) -->
-<div class="resueltos-container" *ngIf="!immersiveMode" (click)="closeContextMenu()">
-  
-  <!-- Encabezado del Módulo -->
-  <div class="module-header shadow">
-    <div>
-      <h1 [ngSwitch]="currentProfile">
-        <span *ngSwitchCase="'Edicion'">Redactor de Resoluciones</span>
-        <span *ngSwitchCase="'Revision'">Revisión de Resoluciones</span>
-        <span *ngSwitchCase="'Jefe'">Bandeja del Jefe de Revisión</span>
-        <span *ngSwitchCase="'Secretaria'">Bandeja del Secretario del MPPD</span>
-        <span *ngSwitchCase="'Direccion'">Bandeja de la Dirección del Despacho</span>
-        <span *ngSwitchCase="'Aprobador'">Bandeja del Aprobador y Firmante</span>
-        <span *ngSwitchDefault>Bandeja de Resoluciones</span>
-      </h1>
-      <p>Gestión, clasificación y firma digital de resoluciones y expedientes ministeriales.</p>
-    </div>
-    <div style="display: flex; gap: 15px; align-items: center;">
-      <!-- Botón "Documentos Firmados" -->
-      <div class="signed-docs-toggle-container">
-        <button class="btn-firmados" [class.active]="showingFirmados" (click)="toggleShowingFirmados()">
-          <i class="fas fa-file-signature"></i>
-          <span>Firmados</span>
+  <!-- Vista Principal: Explorador Master-Detail (Tablet-First) -->
+  <div class="resueltos-container" *ngIf="!immersiveMode" (click)="closeContextMenu()">
+
+    <!-- Encabezado del Módulo -->
+    <div class="module-header shadow">
+      <div>
+        <h1 [ngSwitch]="currentProfile">
+          <span *ngSwitchCase="'Edicion'">Redactor de Resoluciones</span>
+          <span *ngSwitchCase="'Revision'">Revisión de Resoluciones</span>
+          <span *ngSwitchCase="'Jefe'">Bandeja del Jefe de Revisión</span>
+          <span *ngSwitchCase="'Secretaria'">Bandeja del Secretario del MPPD</span>
+          <span *ngSwitchCase="'Direccion'">Bandeja de la Dirección del Despacho</span>
+          <span *ngSwitchCase="'Aprobador'">Bandeja del Aprobador y Firmante</span>
+          <span *ngSwitchDefault>Bandeja de Resoluciones</span>
+        </h1>
+        <p>Gestión, clasificación y firma digital de resoluciones y expedientes ministeriales.</p>
+      </div>
+      <div style="display: flex; gap: 15px; align-items: center;">
+        <!-- Botón "Documentos Firmados" -->
+        <div class="signed-docs-toggle-container">
+          <button class="btn-firmados" [class.active]="showingFirmados" (click)="toggleShowingFirmados()">
+            <i class="fas fa-file-signature"></i>
+            <span>Firmados</span>
+          </button>
+        </div>
+
+        <!-- Selector de Perfil Dinámico (Bajo Demanda - Solo Admins) -->
+        <div *ngIf="isAdmin()" class="profile-selector-container" style="display: flex; align-items: center; gap: 8px;">
+
+          <select class="profile-select-custom" [(ngModel)]="currentProfile" (change)="onProfileChange()">
+            <option value="Edicion">Edición (Redactor)</option>
+            <option value="Revision">Revisión (Resolución)</option>
+            <option value="Jefe">Revisión (Jefe)</option>
+            <option value="Secretaria">Revisión (Secretaría)</option>
+            <option value="Direccion">Revisión (Dirección)</option>
+            <option value="Aprobador">Aprobador y Firmante</option>
+          </select>
+        </div>
+
+        <!-- Botón de Búsqueda Avanzada (Lupa) -->
+        <button class="rt-icon-btn rt-search-btn" (click)="openAdvancedSearch()" title="Búsqueda Avanzada Global">
+          <i class="fas fa-search"></i>
+        </button>
+
+        <!-- Botón Campana Inteligente Asíncrona (Solo visible en Redactor, Jefe, Revision, Secretaria, Direccion) -->
+        <div class="smart-bell-container" *ngIf="currentProfile !== 'Aprobador'">
+          <button class="rt-icon-btn rt-bell-btn" [class.is-checking]="isCheckingFirmados"
+            (click)="manualCheckFirmadosStream()" [title]="getBellTooltipText()">
+            <i class="fas fa-bell" [class.fa-bell-ringing]="totalFirmadosCount > 0 && !isCheckingFirmados"></i>
+            <span class="bell-spinner-ring" *ngIf="isCheckingFirmados"></span>
+            <span class="bell-badge" *ngIf="totalFirmadosCount > 0 && !isCheckingFirmados">
+              {{ totalFirmadosCount }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Botón Circular de Cerrar -->
+        <button class="rt-icon-btn rt-close-btn" (click)="exitComponent()" title="Salir del Buzón de Resueltos">
+          <i class="fas fa-times"></i>
         </button>
       </div>
-
-      <!-- Selector de Perfil Dinámico (Bajo Demanda - Solo Admins) -->
-      <div *ngIf="isAdmin()" class="profile-selector-container" style="display: flex; align-items: center; gap: 8px;">
-       
-        <select class="profile-select-custom" 
-                [(ngModel)]="currentProfile"
-                (change)="onProfileChange()">
-          <option value="Edicion">Edición (Redactor)</option>
-          <option value="Revision">Revisión (Resolución)</option>
-          <option value="Jefe">Revisión (Jefe)</option>
-          <option value="Secretaria">Revisión (Secretaría)</option>
-          <option value="Direccion">Revisión (Dirección)</option>
-          <option value="Aprobador">Aprobador y Firmante</option>
-        </select>
-      </div>
-
-      <!-- Botón de Búsqueda Avanzada (Lupa) -->
-      <button class="rt-icon-btn rt-search-btn" (click)="openAdvancedSearch()" title="Búsqueda Avanzada Global">
-        <i class="fas fa-search"></i>
-      </button>
-
-      <!-- Botón Campana Inteligente Asíncrona (Solo visible en Redactor, Jefe, Revision, Secretaria, Direccion) -->
-      <div class="smart-bell-container" *ngIf="currentProfile !== 'Aprobador'">
-        <button class="rt-icon-btn rt-bell-btn"
-                [class.is-checking]="isCheckingFirmados"
-                (click)="manualCheckFirmadosStream()"
-                [title]="getBellTooltipText()">
-          <i class="fas fa-bell" [class.fa-bell-ringing]="totalFirmadosCount > 0 && !isCheckingFirmados"></i>
-          <span class="bell-spinner-ring" *ngIf="isCheckingFirmados"></span>
-          <span class="bell-badge" *ngIf="totalFirmadosCount > 0 && !isCheckingFirmados">
-            {{ totalFirmadosCount }}
-          </span>
-        </button>
-      </div>
-
-      <!-- Botón Circular de Cerrar -->
-      <button class="rt-icon-btn rt-close-btn" (click)="exitComponent()" title="Salir del Buzón de Resueltos">
-        <i class="fas fa-times"></i>
-      </button>
     </div>
-  </div>
 
-  <!-- Contenedor Master-Detail -->
-  <div class="tablet-layout">
-    
-    <!-- COLUMNA IZQUIERDA: Navegación de Carpetas (Master) -->
-    <div class="master-panel">
-      
-      <!-- Tabs de Filtro de Componentes -->
-      <!-- <div class="component-tabs">
+    <!-- Contenedor Master-Detail -->
+    <div class="tablet-layout">
+
+      <!-- COLUMNA IZQUIERDA: Navegación de Carpetas (Master) -->
+      <div class="master-panel">
+
+        <!-- Tabs de Filtro de Componentes -->
+        <!-- <div class="component-tabs">
         <button class="tab-btn" [class.active]="activeComponentFilter === 'ALL'" (click)="setComponentFilter('ALL')">
           <i class="fas fa-globe"></i> TODOS
         </button>
@@ -96,133 +92,141 @@
         </button>
       </div> -->
 
-      <!-- Buscador de Carpetas y Botón Actualizar -->
-      <div class="d-flex align-items-center mb-3">
-        <button class="btn btn-sm btn-outline-secondary mr-2" 
-                (click)="loadFolders()" 
-                title="Actualizar carpetas"
-                style="height: 42px; width: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-          <i class="fas fa-sync-alt"></i>
-        </button>
-        <div class="search-wrapper flex-grow-1 mb-0">
-          <i class="fas fa-search"></i>
-          <input type="text" 
-                 [(ngModel)]="folderSearchQuery" 
-                 (ngModelChange)="filterAndPaginateFolders()" 
-                 placeholder="Buscar carpeta por número o etiqueta..." />
-        </div>
-      </div>
-
-      <!-- Spinner de Carpetas -->
-      <div class="text-center p-5 my-auto" *ngIf="loadingExplorer">
-        <div class="spinner-border text-teal" role="status" style="width: 2.5rem; height: 2.5rem;">
-          <span class="sr-only">Cargando...</span>
-        </div>
-        <p class="mt-2 text-muted font-weight-bold" style="font-size: 0.8rem;">Cargando carpetas...</p>
-      </div>
-
-      <!-- Listado de Carpetas -->
-      <div class="folders-list-container" *ngIf="!loadingExplorer">
-        
-        <!-- Mensaje Vacío -->
-        <div class="text-center p-4 my-auto" *ngIf="filteredFolders.length === 0">
-          <i class="fas fa-folder-open text-muted mb-2" style="font-size: 2.5rem; opacity: 0.5;"></i>
-          <p class="text-muted mb-0" style="font-size: 0.8rem;">No se encontraron carpetas</p>
-        </div>
-
-        <!-- Tarjetas Compactas de Carpetas -->
-        <div class="folder-card-compact animate-fade-in" 
-             *ngFor="let folder of paginatedFolders"
-             [class.active]="selectedFolder?.codigo === folder.codigo"
-             (click)="onFolderClick(folder)"
-             (dblclick)="onFolderDblClick(folder)"
-             (contextmenu)="onFolderRightClick($event, folder)">
-          
-          <i class="fas fa-folder folder-icon-compact" style="color: #5eaaa8;"></i>
-          
-          <div class="folder-info-compact">
-            <div class="name">{{ folder.tipo }}</div>
-            <div class="date"><i class="far fa-calendar-alt mr-1"></i>{{ folder.fecha | date:'dd/MM/yyyy' }}</div>
+        <!-- Buscador de Carpetas y Botón Actualizar -->
+        <div class="d-flex align-items-center mb-3">
+          <button class="btn btn-sm btn-outline-secondary mr-2" (click)="loadFolders()" title="Actualizar carpetas"
+            style="height: 42px; width: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+            <i class="fas fa-sync-alt"></i>
+          </button>
+          <div class="search-wrapper flex-grow-1 mb-0">
+            <i class="fas fa-search"></i>
+            <input type="text" [(ngModel)]="folderSearchQuery" (ngModelChange)="filterAndPaginateFolders()"
+              placeholder="Buscar carpeta por número o etiqueta..." />
           </div>
-          
-          <!-- Badge Contador de Firmados Ministro (en trámite) -->
-          <div class="folder-firmados-badge"
-               *ngIf="currentProfile !== 'Aprobador' && !showingFirmados && (folder.contadorFirmados || 0) > 0"
-               [title]="folder.contadorFirmados + ' resolución(es) firmada(s) por el Ministro'">
-            <i class="fas fa-file-signature mr-1"></i>
-            <span>{{ folder.contadorFirmados }}</span>
+        </div>
+
+        <!-- Spinner de Carpetas -->
+        <div class="text-center p-5 my-auto" *ngIf="loadingExplorer">
+          <div class="spinner-border text-teal" role="status" style="width: 2.5rem; height: 2.5rem;">
+            <span class="sr-only">Cargando...</span>
+          </div>
+          <p class="mt-2 text-muted font-weight-bold" style="font-size: 0.8rem;">Cargando carpetas...</p>
+        </div>
+
+        <!-- Listado de Carpetas -->
+        <div class="folders-list-container" *ngIf="!loadingExplorer">
+
+          <!-- Mensaje Vacío -->
+          <div class="text-center p-4 my-auto" *ngIf="filteredFolders.length === 0">
+            <i class="fas fa-folder-open text-muted mb-2" style="font-size: 2.5rem; opacity: 0.5;"></i>
+            <p class="text-muted mb-0" style="font-size: 0.8rem;">No se encontraron carpetas</p>
           </div>
 
-          <span class="folder-badge-compact">{{ folder.c_tipo || 0 }}</span>
-        </div>
-      </div>
+          <!-- Tarjetas Compactas de Carpetas -->
+          <div class="folder-card-compact animate-fade-in" *ngFor="let folder of paginatedFolders"
+            [class.active]="selectedFolder?.codigo === folder.codigo" (click)="onFolderClick(folder)"
+            (dblclick)="onFolderDblClick(folder)" (contextmenu)="onFolderRightClick($event, folder)">
 
-      <!-- Paginador de Carpetas -->
-      <div class="pagination-controls" *ngIf="!loadingExplorer && totalPages > 1">
-        <button [disabled]="folderPage === 1" (click)="prevFolderPage()">
-          <i class="fas fa-chevron-left mr-1"></i> Ant.
-        </button>
-        <span>Pág. {{ folderPage }} de {{ totalPages }}</span>
-        <button [disabled]="folderPage === totalPages" (click)="nextFolderPage()">
-          Sig. <i class="fas fa-chevron-right ml-1"></i>
-        </button>
-      </div>
-    </div>
-    
-    <!-- COLUMNA DERECHA: Contenido y Listado de Documentos (Detail) -->
-    <div class="detail-panel">
-      <!-- Botón Volver (Solo visible en Móvil) -->
-      <button class="btn-back-master" (click)="selectedFolder = null; documents = []">
-        <i class="fas fa-arrow-left"></i> Volver a Carpetas
-      </button>
-      
-      <!-- Estado Vacío (Sin carpeta seleccionada) -->
-      <div class="empty-state" *ngIf="!selectedFolder">
-        <i class="fas fa-folder-open" style="font-size: 3rem; color: #cbd5e0; margin-bottom: 1rem; display: block; text-align: center;"></i>
-        <h3 style="font-weight: 700; color: #4a5568; text-align: center;">Seleccione una Carpeta Militar</h3>
-        <p style="color: #718096; max-width: 400px; margin: 0 auto; text-align: center; font-size: 0.88rem; line-height: 1.4;">Por favor, seleccione una agrupación en el panel izquierdo para explorar y gestionar los expedientes y resoluciones asociadas.</p>
-      </div>
+            <i class="fas fa-folder folder-icon-compact" style="color: #5eaaa8;"></i>
 
-      <!-- Contenido cuando se selecciona carpeta -->
-      <div class="detail-content" *ngIf="selectedFolder">
-        
-        <!-- Cabecera del Detalle -->
-        <div class="detail-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-          <div>
-            <h3>Tipo: {{ selectedFolder.tipo }}</h3>
-          </div>
-          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-            <!-- Acciones por lote (Etiqueta, Prioridades) al lado de Todos -->
-            <div class="rt-header-selection-actions" *ngIf="selectedDocsCount > 0 && !showingFirmados && (currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision')" style="display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(94, 170, 168, 0.2); background: rgba(94, 170, 168, 0.05); padding: 2px 8px; border-radius: 4px; margin-right: 8px;">
-              <span style="font-size: 0.72rem; font-weight: bold; color: #5eaaa8; margin-right: 4px;">{{ selectedDocsCount }} sel.</span>
-              
-              <button (click)="assignTagToSelectedDocs()" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; gap: 4px; background: white; border: 1px solid #2dce89; color: #2dce89; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                <i class="fas fa-tag"></i> Etiqueta
-              </button>
-              
-              <button (click)="assignPriorityToSelectedDocs('Prioritario')" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; gap: 4px; background: white; border: 1px solid #fb6340; color: #fb6340; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                <i class="fas fa-exclamation-circle"></i> P
-              </button>
-              
-              <button (click)="assignPriorityToSelectedDocs('Urgente')" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; gap: 4px; background: white; border: 1px solid #f5365c; color: #f5365c; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                <i class="fas fa-bolt"></i> U
-              </button>
-              
-              <button (click)="clearDocSelection()" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; justify-content: center; background: white; border: 1px solid #adb5bd; color: #8898aa; cursor: pointer; transition: all 0.2s;">
-                <i class="fas fa-times"></i>
-              </button>
+            <div class="folder-info-compact">
+              <div class="name">{{ folder.tipo }}</div>
+              <div class="date"><i class="far fa-calendar-alt mr-1"></i>{{ folder.fecha | date:'dd/MM/yyyy' }}</div>
             </div>
 
-            <!-- Checkbox de Selección Masiva (Solo en perfiles de organización) -->
-            <div class="custom-control custom-checkbox mr-2" *ngIf="!showingFirmados && (currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision')">
-              <input type="checkbox" class="custom-control-input" id="checkAll" [checked]="isAllSelected()" (change)="toggleSelectAll($event)">
-              <label class="custom-control-label" for="checkAll" style="font-size: 0.8rem; font-weight: 600; cursor: pointer; padding-top: 2px;">Todos</label>
+            <!-- Badge Contador de Firmados Ministro (en trámite) -->
+            <div class="folder-firmados-badge"
+              *ngIf="currentProfile !== 'Aprobador' && !showingFirmados && (folder.contadorFirmados || 0) > 0"
+              [title]="folder.contadorFirmados + ' resolución(es) firmada(s) por el Ministro'">
+              <i class="fas fa-file-signature mr-1"></i>
+              <span>{{ folder.contadorFirmados }}</span>
             </div>
-            
-            <span class="badge">{{ documents.length }} Carpetas</span>
 
-            <!-- Botones para Aprobador -->
-            <!-- <ng-container *ngIf="currentProfile === 'Aprobador'">
+            <span class="folder-badge-compact">{{ folder.c_tipo || 0 }}</span>
+          </div>
+        </div>
+
+        <!-- Paginador de Carpetas -->
+        <div class="pagination-controls" *ngIf="!loadingExplorer && totalPages > 1">
+          <button [disabled]="folderPage === 1" (click)="prevFolderPage()">
+            <i class="fas fa-chevron-left mr-1"></i> Ant.
+          </button>
+          <span>Pág. {{ folderPage }} de {{ totalPages }}</span>
+          <button [disabled]="folderPage === totalPages" (click)="nextFolderPage()">
+            Sig. <i class="fas fa-chevron-right ml-1"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: Contenido y Listado de Documentos (Detail) -->
+      <div class="detail-panel">
+        <!-- Botón Volver (Solo visible en Móvil) -->
+        <button class="btn-back-master" (click)="selectedFolder = null; documents = []">
+          <i class="fas fa-arrow-left"></i> Volver a Carpetas
+        </button>
+
+        <!-- Estado Vacío (Sin carpeta seleccionada) -->
+        <div class="empty-state" *ngIf="!selectedFolder">
+          <i class="fas fa-folder-open"
+            style="font-size: 3rem; color: #cbd5e0; margin-bottom: 1rem; display: block; text-align: center;"></i>
+          <h3 style="font-weight: 700; color: #4a5568; text-align: center;">Seleccione una Carpeta Militar</h3>
+          <p
+            style="color: #718096; max-width: 400px; margin: 0 auto; text-align: center; font-size: 0.88rem; line-height: 1.4;">
+            Por favor, seleccione una agrupación en el panel izquierdo para explorar y gestionar los expedientes y
+            resoluciones asociadas.</p>
+        </div>
+
+        <!-- Contenido cuando se selecciona carpeta -->
+        <div class="detail-content" *ngIf="selectedFolder">
+
+          <!-- Cabecera del Detalle -->
+          <div class="detail-header"
+            style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+              <h3>Tipo: {{ selectedFolder.tipo }}</h3>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+              <!-- Acciones por lote (Etiqueta, Prioridades) al lado de Todos -->
+              <div class="rt-header-selection-actions"
+                *ngIf="selectedDocsCount > 0 && !showingFirmados && (currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision')"
+                style="display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(94, 170, 168, 0.2); background: rgba(94, 170, 168, 0.05); padding: 2px 8px; border-radius: 4px; margin-right: 8px;">
+                <span style="font-size: 0.72rem; font-weight: bold; color: #5eaaa8; margin-right: 4px;">{{
+                  selectedDocsCount }} sel.</span>
+
+                <button (click)="assignTagToSelectedDocs()"
+                  style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; gap: 4px; background: white; border: 1px solid #2dce89; color: #2dce89; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                  <i class="fas fa-tag"></i> Etiqueta
+                </button>
+
+                <button (click)="assignPriorityToSelectedDocs('Prioritario')"
+                  style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; gap: 4px; background: white; border: 1px solid #fb6340; color: #fb6340; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                  <i class="fas fa-exclamation-circle"></i> P
+                </button>
+
+                <button (click)="assignPriorityToSelectedDocs('Urgente')"
+                  style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; gap: 4px; background: white; border: 1px solid #f5365c; color: #f5365c; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                  <i class="fas fa-bolt"></i> U
+                </button>
+
+                <button (click)="clearDocSelection()"
+                  style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; height: 26px; display: inline-flex; align-items: center; justify-content: center; background: white; border: 1px solid #adb5bd; color: #8898aa; cursor: pointer; transition: all 0.2s;">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+
+              <!-- Checkbox de Selección Masiva (Solo en perfiles de organización) -->
+              <div class="custom-control custom-checkbox mr-2"
+                *ngIf="!showingFirmados && (currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision')">
+                <input type="checkbox" class="custom-control-input" id="checkAll" [checked]="isAllSelected()"
+                  (change)="toggleSelectAll($event)">
+                <label class="custom-control-label" for="checkAll"
+                  style="font-size: 0.8rem; font-weight: 600; cursor: pointer; padding-top: 2px;">Todos</label>
+              </div>
+
+              <span class="badge">{{ documents.length }} Carpetas</span>
+
+              <!-- Botones para Aprobador -->
+              <!-- <ng-container *ngIf="currentProfile === 'Aprobador'">
               <button class="btn btn-sm btn-success" (click)="approveSelectedFast()" [disabled]="getSelectedCount() === 0">
                 <i class="fas fa-check-double"></i> Firmar Seleccionados ({{ getSelectedCount() }})
               </button>
@@ -231,542 +235,595 @@
               </button>
             </ng-container> -->
 
-            <!-- Botones para Revisión -->
-            <ng-container *ngIf="currentProfile === 'Revision'">
-              <button class="btn btn-sm btn-success" (click)="approveSelectedFast()" [disabled]="getSelectedCount() === 0">
-                <i class="fas fa-check"></i> Aprobar Seleccionados ({{ getSelectedCount() }})
-              </button>
-              <button class="btn btn-sm btn-danger" (click)="cancelSelectedFast()" [disabled]="getSelectedCount() === 0">
-                <i class="fas fa-times-circle"></i> Rechazar Seleccionados ({{ getSelectedCount() }})
-              </button>
+              <!-- Botones para Revisión -->
+              <ng-container *ngIf="currentProfile === 'Revision'">
+                <button class="btn btn-sm btn-success" (click)="approveSelectedFast()"
+                  [disabled]="getSelectedCount() === 0">
+                  <i class="fas fa-check"></i> Aprobar Seleccionados ({{ getSelectedCount() }})
+                </button>
+                <button class="btn btn-sm btn-danger" (click)="cancelSelectedFast()"
+                  [disabled]="getSelectedCount() === 0">
+                  <i class="fas fa-times-circle"></i> Rechazar Seleccionados ({{ getSelectedCount() }})
+                </button>
+              </ng-container>
+            </div>
+          </div>
+
+          <!-- Barra de Búsqueda de Resoluciones -->
+          <div class="search-bar mt-3 mb-3" *ngIf="!loadingDocuments && documents.length > 0">
+            <div class="input-group input-group-alternative">
+              <div class="input-group-prepend">
+                <span class="input-group-text"><i class="fas fa-search"></i></span>
+              </div>
+              <input type="text" class="form-control"
+                [placeholder]="showingFirmados ? 'Buscar por N° Resolución, N° Carpeta, Cédula o Asunto...' : 'Buscar por N° Carpeta, Cédula o Asunto...'"
+                [(ngModel)]="documentSearchQuery" (ngModelChange)="processDocumentsGrouping()">
+            </div>
+          </div>
+
+          <!-- Spinner de Documentos -->
+          <div class="text-center p-5 my-auto" *ngIf="loadingDocuments">
+            <div class="spinner-border text-teal" role="status"></div>
+            <p class="mt-2 text-muted" style="font-size: 0.8rem;">Cargando resoluciones de la carpeta...</p>
+          </div>
+
+
+          <!-- Listado de Documentos -->
+          <div class="documents-list-container" *ngIf="!loadingDocuments">
+
+            <!-- Si no hay documentos en la carpeta -->
+            <div class="text-center p-4 my-auto text-muted" *ngIf="documents.length === 0">
+              <i class="fas fa-info-circle mb-2" style="font-size: 2rem; opacity: 0.5;"></i>
+              <p style="font-size: 0.8rem;">Esta carpeta está vacía.</p>
+            </div>
+
+            <!-- Si el perfil es Jefe, Secretaria, Direccion o Aprobador, mostramos la agrupación por etiquetas -->
+            <ng-container
+              *ngIf="currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Aprobador' || currentProfile === 'Revision'">
+
+              <!-- Grupos de Carpetas (Etiquetas) -->
+              <div class="rt-folder-group-wrapper" *ngFor="let group of documentGroups">
+                <div class="rt-folder-group-header animate-fade-in" (click)="toggleDocGroup(group.name, $event)"
+                  [style.background]="isDocGroupExpanded(group.name) ? 'linear-gradient(90deg, rgba(49, 130, 206, 0.08) 0%, rgba(49, 130, 206, 0.01) 100%)' : '#ffffff'"
+                  [style.border-color]="isDocGroupExpanded(group.name) ? 'rgba(49, 130, 206, 0.2)' : '#e2e8f0'"
+                  [style.border-left]="isDocGroupExpanded(group.name) ? '4px solid #3182ce' : '4px solid #48bb78'"
+                  [style.box-shadow]="isDocGroupExpanded(group.name) ? '0 2px 5px rgba(49, 130, 206, 0.08)' : '0 1px 3px rgba(0,0,0,0.03)'"
+                  style="padding: 0.7rem 0.9rem; border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid; border-radius: 6px; cursor: pointer; display: flex; align-items: center; margin-bottom: 0.5rem; transition: all 0.2s ease;">
+                  <i class="fas" [class.fa-chevron-down]="isDocGroupExpanded(group.name)"
+                    [class.fa-chevron-right]="!isDocGroupExpanded(group.name)"
+                    [style.color]="isDocGroupExpanded(group.name) ? '#3182ce' : '#718096'"
+                    style="font-size: 0.75rem; width: 12px; margin-right: 8px; transition: color 0.2s;"></i>
+                  <i class="fas" [class.fa-folder]="!isDocGroupExpanded(group.name)"
+                    [class.fa-folder-open]="isDocGroupExpanded(group.name)"
+                    [style.color]="isDocGroupExpanded(group.name) ? '#3182ce' : '#48bb78'"
+                    style="font-size: 1.1rem; margin-right: 8px; transition: all 0.2s;"></i>
+                  <span class="rt-group-title" [style.color]="isDocGroupExpanded(group.name) ? '#2b6cb0' : '#4a5568'"
+                    [style.font-weight]="isDocGroupExpanded(group.name) ? '700' : '600'"
+                    style="font-size: 0.82rem; letter-spacing: 0.5px; text-transform: uppercase;">{{ group.name
+                    }}</span>
+                  <span class="badge badge-pill ml-auto"
+                    [style.background-color]="isDocGroupExpanded(group.name) ? '#3182ce' : '#edf2f7'"
+                    [style.color]="isDocGroupExpanded(group.name) ? '#ffffff' : '#718096'"
+                    style="font-size: 0.72rem; padding: 4px 8px; font-weight: 600; border-radius: 20px; transition: all 0.2s;">{{
+                    group.docs.length }}</span>
+                </div>
+
+                <div class="rt-folder-group-content" *ngIf="isDocGroupExpanded(group.name)"
+                  style="display: flex; flex-direction: column; gap: 0.4rem; padding-left: 0.5rem; margin-bottom: 0.5rem;">
+                  <div class="doc-item-row animate-fade-in" *ngFor="let doc of group.docs"
+                    [class.firmado-card]="showingFirmados" [style.background]="getCardBackground(doc)"
+                    [style.border-color]="getCardBorderColor(doc)" [style.border-left]="getCardBorderLeft(doc)"
+                    (click)="(currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision') ? (doc.selected = !doc.selected) : null"
+                    (contextmenu)="onDocumentRightClick($event, doc, doc.index)"
+                    [style.box-shadow]="getCardBoxShadow(doc)"
+                    style="cursor: pointer; transition: all 0.3s ease; padding: 12px 15px; margin-bottom: 10px; border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid; border-radius: 8px; display: flex; align-items: center;">
+
+                    <div class="checkbox-col"
+                      *ngIf="!showingFirmados && (currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision')"
+                      style="padding-right: 15px; display: flex; align-items: center;">
+                      <div
+                        style="width: 24px; height: 24px; border-radius: 6px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; transition: all 0.2s;"
+                        [style.background-color]="doc.selected ? '#2dce89' : 'transparent'"
+                        [style.border-color]="doc.selected ? '#2dce89' : '#ccc'">
+                        <i class="fas fa-check" *ngIf="doc.selected" style="color: white; font-size: 12px;"></i>
+                      </div>
+                    </div>
+
+                    <div class="number" style="font-weight: 700; color: #8898aa; width: 30px; font-size: 1.1rem;">{{
+                      doc.index + 1 }}</div>
+
+                    <div class="doc-info" style="flex: 1;">
+                      <div class="name"
+                        style="font-weight: 600; color: #32325d; display: flex; align-items: center; gap: 6px;">
+                        <span>Carpeta N° {{ doc.numero_carpeta }}</span>
+                        <span *ngIf="doc.priority === 'Prioritario'" class="badge badge-warning text-white"
+                          style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">P</span>
+                        <span *ngIf="doc.priority === 'Urgente'" class="badge badge-danger text-white"
+                          style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">U</span>
+
+                        <div style="display: flex; gap: 4px; align-items: center; margin-left: auto;">
+                          <span
+                            *ngIf="!(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                            class="dist-chip" style="color: #8898aa; border-color: #e9ecef; background: #f8f9fa;"
+                            title="Pendiente por publicar">
+                            <i class="fas fa-clock"></i> Por publicar
+                          </span>
+                          <span *ngIf="doc.normal == 1" class="dist-chip normal" title="Normal"><i
+                              class="fas fa-file-alt"></i> Norm</span>
+                          <span *ngIf="doc.pdf_rrss == 1" class="dist-chip pdf-rrss" title="PDF RRSS"><i
+                              class="fas fa-share-alt"></i> Redes</span>
+                          <span *ngIf="doc.oficio == 1" class="dist-chip oficio" title="Oficio"><i
+                              class="fas fa-envelope-open-text"></i> Oficio</span>
+                          <span *ngIf="doc.gaceta == 1" class="dist-chip gaceta" title="Gaceta"><i
+                              class="fas fa-book"></i> Gaceta</span>
+                          <span *ngIf="doc.sobre == 1" class="dist-chip sobre" title="Sobre"><i
+                              class="fas fa-envelope"></i> Sobre</span>
+                          <span *ngIf="doc.no_publicar == 1" class="dist-chip no-publicar" title="No Publicar"><i
+                              class="fas fa-eye-slash"></i> Oculto</span>
+                        </div>
+                      </div>
+                      <!-- Descripción extra: solo en modo Firmados -->
+                      <div *ngIf="showingFirmados" class="firmados-meta-row">
+                        <span class="firmados-chip resol" *ngIf="doc.numero_resol || doc.numero_resuelto">
+                          <i class="fas fa-hashtag"></i> {{ doc.numero_resol || doc.numero_resuelto }}
+                        </span>
+                        <span class="firmados-chip fecha" *ngIf="doc.fecha_resolucion">
+                          <i class="fas fa-calendar-check"></i> {{ doc.fecha_resolucion }}
+                        </span>
+                        <span class="firmados-chip cumplido" *ngIf="esDocCumplido(doc)"
+                          style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+                          <i class="fas fa-check-circle" style="color: #2e7d32;"></i> Cumplido
+                        </span>
+                      </div>
+                      <div class="meta"
+                        style="font-size: 0.85rem; color: #8898aa; display: flex; gap: 15px; margin-top: 4px;">
+                        <span><i class="fas fa-layer-group"></i> {{ doc.asunto }}</span>
+                        <span style="color: #5e72e4; font-weight: 600;"><i class="fas fa-users"></i> {{ doc.cantidad }}
+                          casos agrupados</span>
+                      </div>
+
+                      <!-- Observacion -->
+                      <div *ngIf="doc.pub_observacion && doc.pub_observacion.trim() !== ''"
+                        style="display: flex; gap: 12px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
+                        <div
+                          style="font-size: 0.75rem; color: #8898aa; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px;"
+                          [title]="doc.pub_observacion">
+                          <i class="fas fa-comment-dots text-info"></i> <span>{{ doc.pub_observacion }}</span>
+                        </div>
+                      </div>
+
+                      <!-- Observacion de Rechazo -->
+                      <div
+                        *ngIf="!esDocCumplido(doc) && doc.rechazos_observacion && doc.rechazos_observacion.trim() !== ''"
+                        style="margin-top: 8px; margin-bottom: 2px;">
+                        <span
+                          style="font-size: 0.8rem; font-style: italic; color: #f5365c; line-height: 1.4; white-space: pre-wrap; display: block;">{{
+                          doc.rechazos_observacion }}</span>
+                      </div>
+                    </div>
+
+                    <div class="actions" style="display: flex; gap: 8px; align-items: center;"
+                      (click)="$event.stopPropagation()">
+                      <!-- Botón Distribución: Solo Dirección + Firmados + No distribuido -->
+                      <button class="btn btn-sm"
+                        *ngIf="showingFirmados && currentProfile === 'Direccion' && !(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                        (click)="openDistributionModal(doc); $event.stopPropagation()" title="Publicar Documento"
+                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8f5e9; color: #2e7d32; border: none; transition: transform 0.2s;"
+                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        <i class="fas fa-route" style="font-size: 1rem;"></i>
+                      </button>
+
+                      <!-- Botón VER PDF: Para todos menos Secretaria, si ya está publicado -->
+                      <button class="btn btn-sm"
+                        *ngIf="currentProfile !== 'Secretaria' && (doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                        (click)="VerPDF(doc); $event.stopPropagation()"
+                        [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
+                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
+                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
+                      </button>
+
+                      <!-- Ojo: oculto en Firmados -->
+                      <button *ngIf="!showingFirmados" class="btn btn-sm"
+                        (click)="startImmersiveMode(doc, currentProfile); $event.stopPropagation()"
+                        title="Visualizar Documento"
+                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
+                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        <i class="fas fa-eye" style="font-size: 1rem;"></i>
+                      </button>
+
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Carpetas Directas (Sin Etiqueta) -->
+              <div class="doc-item-row animate-fade-in" *ngFor="let doc of flatDocuments"
+                [class.firmado-card]="showingFirmados" [style.background]="getCardBackground(doc)"
+                [style.border-color]="getCardBorderColor(doc)" [style.border-left]="getCardBorderLeft(doc)"
+                (click)="doc.selected = !doc.selected" (contextmenu)="onDocumentRightClick($event, doc, doc.index)"
+                [style.box-shadow]="getCardBoxShadow(doc)"
+                style="cursor: pointer; transition: all 0.3s ease; padding: 12px 15px; margin-bottom: 10px; border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid; border-radius: 8px; display: flex; align-items: center;">
+
+                <div class="checkbox-col" *ngIf="!showingFirmados"
+                  style="padding-right: 15px; display: flex; align-items: center;">
+                  <div
+                    style="width: 24px; height: 24px; border-radius: 6px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; transition: all 0.2s;"
+                    [style.background-color]="doc.selected ? '#2dce89' : 'transparent'"
+                    [style.border-color]="doc.selected ? '#2dce89' : '#ccc'">
+                    <i class="fas fa-check" *ngIf="doc.selected" style="color: white; font-size: 12px;"></i>
+                  </div>
+                </div>
+
+                <div class="number" style="font-weight: 700; color: #8898aa; width: 30px; font-size: 1.1rem;">{{
+                  doc.index + 1 }}</div>
+
+                <div class="doc-info" style="flex: 1;">
+                  <div class="name"
+                    style="font-weight: 600; color: #32325d; display: flex; align-items: center; gap: 6px;">
+                    <span>Carpeta N° {{ doc.numero_carpeta }}</span>
+                    <span *ngIf="doc.priority === 'Prioritario'" class="badge badge-warning text-white"
+                      style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">P</span>
+                    <span *ngIf="doc.priority === 'Urgente'" class="badge badge-danger text-white"
+                      style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">U</span>
+
+                    <div style="display: flex; gap: 4px; align-items: center; margin-left: auto;">
+                      <span
+                        *ngIf="!(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                        class="dist-chip" style="color: #8898aa; border-color: #e9ecef; background: #f8f9fa;"
+                        title="Pendiente por publicar">
+                        <i class="fas fa-clock"></i> Por publicar
+                      </span>
+                      <span *ngIf="doc.normal == 1" class="dist-chip normal" title="Normal"><i
+                          class="fas fa-file-alt"></i> Norm</span>
+                      <span *ngIf="doc.pdf_rrss == 1" class="dist-chip pdf-rrss" title="PDF RRSS"><i
+                          class="fas fa-share-alt"></i> Redes</span>
+                      <span *ngIf="doc.oficio == 1" class="dist-chip oficio" title="Oficio"><i
+                          class="fas fa-envelope-open-text"></i> Oficio</span>
+                      <span *ngIf="doc.gaceta == 1" class="dist-chip gaceta" title="Gaceta"><i class="fas fa-book"></i>
+                        Gaceta</span>
+                      <span *ngIf="doc.sobre == 1" class="dist-chip sobre" title="Sobre"><i class="fas fa-envelope"></i>
+                        Sobre</span>
+                      <span *ngIf="doc.no_publicar == 1" class="dist-chip no-publicar" title="No Publicar"><i
+                          class="fas fa-eye-slash"></i> Oculto</span>
+                    </div>
+                  </div>
+                  <!-- Descripción extra: solo en modo Firmados -->
+                  <div *ngIf="showingFirmados" class="firmados-meta-row">
+                    <span class="firmados-chip resol" *ngIf="doc.numero_resol || doc.numero_resuelto">
+                      <i class="fas fa-hashtag"></i> {{ doc.numero_resol || doc.numero_resuelto }}
+                    </span>
+                    <span class="firmados-chip fecha" *ngIf="doc.fecha_resolucion">
+                      <i class="fas fa-calendar-check"></i> {{ doc.fecha_resolucion }}
+                    </span>
+                    <span class="firmados-chip cumplido" *ngIf="esDocCumplido(doc)"
+                      style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+                      <i class="fas fa-check-circle" style="color: #2e7d32;"></i> Cumplido
+                    </span>
+                  </div>
+                  <div class="meta"
+                    style="font-size: 0.85rem; color: #8898aa; display: flex; gap: 15px; margin-top: 4px;">
+                    <span><i class="fas fa-layer-group"></i> {{ doc.asunto }}</span>
+                    <span style="color: #5e72e4; font-weight: 600;"><i class="fas fa-users"></i> {{ doc.cantidad }}
+                      casos agrupados</span>
+                  </div>
+
+                  <!-- Observacion -->
+                  <div *ngIf="doc.pub_observacion && doc.pub_observacion.trim() !== ''"
+                    style="display: flex; gap: 12px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
+                    <div
+                      style="font-size: 0.75rem; color: #8898aa; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px;"
+                      [title]="doc.pub_observacion">
+                      <i class="fas fa-comment-dots text-info"></i> <span>{{ doc.pub_observacion }}</span>
+                    </div>
+                  </div>
+
+                  <!-- Observacion de Rechazo -->
+                  <div *ngIf="!esDocCumplido(doc) && doc.rechazos_observacion && doc.rechazos_observacion.trim() !== ''"
+                    style="margin-top: 8px; margin-bottom: 2px;">
+                    <span
+                      style="font-size: 0.8rem; font-style: italic; color: #f5365c; line-height: 1.4; white-space: pre-wrap; display: block;">{{
+                      doc.rechazos_observacion }}</span>
+                  </div>
+                </div>
+
+                <div class="actions" style="display: flex; gap: 8px; align-items: center;"
+                  (click)="$event.stopPropagation()">
+                  <!-- Botón Distribución: Solo Dirección + Firmados + No distribuido -->
+                  <button class="btn btn-sm"
+                    *ngIf="showingFirmados && currentProfile === 'Direccion' && !(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                    (click)="openDistributionModal(doc); $event.stopPropagation()" title="Publicar Documento"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8f5e9; color: #2e7d32; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-route" style="font-size: 1rem;"></i>
+                  </button>
+
+                  <!-- Botón VER PDF: Para todos menos Secretaria, si ya está publicado -->
+                  <button class="btn btn-sm"
+                    *ngIf="currentProfile !== 'Secretaria' && (doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                    (click)="VerPDF(doc); $event.stopPropagation()"
+                    [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
+                  </button>
+
+                  <!-- Ojo: oculto en Firmados -->
+                  <button *ngIf="!showingFirmados" class="btn btn-sm"
+                    (click)="startImmersiveMode(doc, currentProfile); $event.stopPropagation()"
+                    title="Visualizar Documento"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-eye" style="font-size: 1rem;"></i>
+                  </button>
+
+                </div>
+              </div>
+            </ng-container>
+
+            <!-- Si el perfil NO es Jefe, Secretaria, Direccion ni Aprobador, mostramos la lista plana original -->
+            <ng-container
+              *ngIf="currentProfile !== 'Jefe' && currentProfile !== 'Secretaria' && currentProfile !== 'Direccion' && currentProfile !== 'Aprobador' && currentProfile !== 'Revision'">
+              <div class="doc-item-row animate-fade-in" *ngFor="let doc of filteredDocumentsList; let idx = index"
+                [class.firmado-card]="showingFirmados" [style.background]="getCardBackground(doc)"
+                [style.border-color]="getCardBorderColor(doc)" [style.border-left]="getCardBorderLeft(doc)"
+                (click)="currentProfile !== 'Edicion' ? (doc.selected = !doc.selected) : null"
+                (contextmenu)="onDocumentRightClick($event, doc, idx)" [style.box-shadow]="getCardBoxShadow(doc)"
+                style="cursor: pointer; transition: all 0.3s ease; padding: 12px 15px; margin-bottom: 10px; border-radius: 8px; display: flex; align-items: center;">
+
+                <div class="checkbox-col" *ngIf="currentProfile !== 'Edicion' && !showingFirmados"
+                  style="padding-right: 15px; display: flex; align-items: center;">
+                  <div
+                    style="width: 24px; height: 24px; border-radius: 6px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; transition: all 0.2s;"
+                    [style.background-color]="doc.selected ? '#2dce89' : 'transparent'"
+                    [style.border-color]="doc.selected ? '#2dce89' : '#ccc'">
+                    <i class="fas fa-check" *ngIf="doc.selected" style="color: white; font-size: 12px;"></i>
+                  </div>
+                </div>
+
+                <div class="number" style="font-weight: 700; color: #8898aa; width: 30px; font-size: 1.1rem;">{{ idx + 1
+                  }}</div>
+
+                <div class="doc-info" style="flex: 1;">
+                  <div class="name"
+                    style="font-weight: 600; color: #32325d; display: flex; align-items: center; gap: 6px;">
+                    <span>Carpeta N° {{ doc.numero_carpeta }}</span>
+
+                    <div style="display: flex; gap: 4px; align-items: center; margin-left: auto;">
+                      <span
+                        *ngIf="!(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
+                        class="dist-chip" style="color: #8898aa; border-color: #e9ecef; background: #f8f9fa;"
+                        title="Pendiente por publicar">
+                        <i class="fas fa-clock"></i> Por publicar
+                      </span>
+                      <span *ngIf="doc.normal == 1" class="dist-chip normal" title="Normal"><i
+                          class="fas fa-file-alt"></i> Norm</span>
+                      <span *ngIf="doc.pdf_rrss == 1" class="dist-chip pdf-rrss" title="PDF RRSS"><i
+                          class="fas fa-share-alt"></i> Redes</span>
+                      <span *ngIf="doc.oficio == 1" class="dist-chip oficio" title="Oficio"><i
+                          class="fas fa-envelope-open-text"></i> Oficio</span>
+                      <span *ngIf="doc.gaceta == 1" class="dist-chip gaceta" title="Gaceta"><i class="fas fa-book"></i>
+                        Gaceta</span>
+                      <span *ngIf="doc.sobre == 1" class="dist-chip sobre" title="Sobre"><i class="fas fa-envelope"></i>
+                        Sobre</span>
+                      <span *ngIf="doc.no_publicar == 1" class="dist-chip no-publicar" title="No Publicar"><i
+                          class="fas fa-eye-slash"></i> Oculto</span>
+                    </div>
+                  </div>
+                  <!-- Descripción extra: solo en modo Firmados -->
+                  <div *ngIf="showingFirmados" class="firmados-meta-row">
+                    <span class="firmados-chip resol" *ngIf="doc.numero_resol || doc.numero_resuelto">
+                      <i class="fas fa-hashtag"></i> {{ doc.numero_resol || doc.numero_resuelto }}
+                    </span>
+                    <span class="firmados-chip fecha" *ngIf="doc.fecha_resolucion">
+                      <i class="fas fa-calendar-check"></i> {{ doc.fecha_resolucion }}
+                    </span>
+                    <span class="firmados-chip cumplido" *ngIf="esDocCumplido(doc)"
+                      style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+                      <i class="fas fa-check-circle" style="color: #2e7d32;"></i> Cumplido
+                    </span>
+                  </div>
+                  <div class="meta"
+                    style="font-size: 0.85rem; color: #8898aa; display: flex; gap: 15px; margin-top: 4px;">
+                    <span><i class="fas fa-layer-group"></i> {{ doc.asunto }}</span>
+                    <span style="color: #5e72e4; font-weight: 600;"><i class="fas fa-users"></i> {{ doc.cantidad }}
+                      casos agrupados</span>
+                  </div>
+
+                  <!-- Observacion -->
+                  <div *ngIf="doc.pub_observacion"
+                    style="display: flex; gap: 12px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
+                    <div
+                      style="font-size: 0.75rem; color: #8898aa; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px;"
+                      [title]="doc.pub_observacion">
+                      <i class="fas fa-comment-dots text-info"></i> <span>{{ doc.pub_observacion }}</span>
+                    </div>
+                  </div>
+
+                  <!-- Observacion de Rechazo -->
+                  <div *ngIf="!esDocCumplido(doc) && doc.rechazos_observacion && doc.rechazos_observacion.trim() !== ''"
+                    style="margin-top: 8px; margin-bottom: 2px;">
+                    <span
+                      style="font-size: 0.8rem; font-style: italic; color: #f5365c; line-height: 1.4; white-space: pre-wrap; display: block;">{{
+                      doc.rechazos_observacion }}</span>
+                  </div>
+                </div>
+
+                <div class="actions" style="display: flex; gap: 8px; align-items: center;">
+
+                  <button class="btn btn-sm"
+                    *ngIf="doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1"
+                    (click)="VerPDF(doc); $event.stopPropagation()"
+                    [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
+                  </button>
+
+                  <!-- Botón Procesar: Solo Edicion (Redactor) + Firmados + Numero Resolucion generado -->
+                  <button class="btn btn-sm"
+                    *ngIf="showingFirmados && currentProfile === 'Edicion' && (doc.numero_resol || doc.numero_resuelto)"
+                    (click)="openProcessModal(doc); $event.stopPropagation()" title="Procesar Casos"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #fff3e0; color: #f57c00; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-cogs" style="font-size: 1rem;"></i>
+                  </button>
+
+                  <!-- Lápiz edición: oculto en Firmados -->
+                  <button class="btn btn-sm" *ngIf="currentProfile === 'Edicion' && !showingFirmados"
+                    (click)="startImmersiveMode(doc, 'Edicion'); $event.stopPropagation()" title="Editar y Redactar"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e0f2f1; color: #00897b; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-pencil-alt" style="font-size: 1rem;"></i>
+                  </button>
+
+                  <!-- Ojo: oculto en Firmados -->
+                  <button class="btn btn-sm" *ngIf="!showingFirmados"
+                    (click)="startImmersiveMode(doc, currentProfile === 'Edicion' ? 'Revision' : currentProfile); $event.stopPropagation()"
+                    title="Visualizar Documento"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-eye" style="font-size: 1rem;"></i>
+                  </button>
+
+                  <!-- Botón Resolución (ADMINISTRADOR) -->
+                  <button
+                    *ngIf="(currentProfile === 'Edicion' || (currentProfile === 'Revision' && showingFirmados)) && (jwtData?.userCargo?.toUpperCase() === 'ADMINISTRADOR')"
+                    class="btn btn-sm" (click)="startImmersiveMode(doc, 'Edicion'); $event.stopPropagation()"
+                    title="Resolución (ADMINISTRADOR)"
+                    style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e0f7fa; color: #006064; border: none; transition: transform 0.2s;"
+                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    <i class="fas fa-user-shield" style="font-size: 1rem;"></i>
+                  </button>
+                </div>
+              </div>
             </ng-container>
           </div>
         </div>
-
-        <!-- Barra de Búsqueda de Resoluciones -->
-        <div class="search-bar mt-3 mb-3" *ngIf="!loadingDocuments && documents.length > 0">
-          <div class="input-group input-group-alternative">
-            <div class="input-group-prepend">
-              <span class="input-group-text"><i class="fas fa-search"></i></span>
-            </div>
-            <input type="text" class="form-control" [placeholder]="showingFirmados ? 'Buscar por N° Resolución, N° Carpeta, Cédula o Asunto...' : 'Buscar por N° Carpeta, Cédula o Asunto...'" [(ngModel)]="documentSearchQuery" (ngModelChange)="processDocumentsGrouping()">
-          </div>
-        </div>
-
-        <!-- Spinner de Documentos -->
-        <div class="text-center p-5 my-auto" *ngIf="loadingDocuments">
-          <div class="spinner-border text-teal" role="status"></div>
-          <p class="mt-2 text-muted" style="font-size: 0.8rem;">Cargando resoluciones de la carpeta...</p>
-        </div>
-
-
-        <!-- Listado de Documentos -->
-        <div class="documents-list-container" *ngIf="!loadingDocuments">
-          
-          <!-- Si no hay documentos en la carpeta -->
-          <div class="text-center p-4 my-auto text-muted" *ngIf="documents.length === 0">
-            <i class="fas fa-info-circle mb-2" style="font-size: 2rem; opacity: 0.5;"></i>
-            <p style="font-size: 0.8rem;">Esta carpeta está vacía.</p>
-          </div>
-
-          <!-- Si el perfil es Jefe, Secretaria, Direccion o Aprobador, mostramos la agrupación por etiquetas -->
-          <ng-container *ngIf="currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Aprobador' || currentProfile === 'Revision'">
-            
-            <!-- Grupos de Carpetas (Etiquetas) -->
-            <div class="rt-folder-group-wrapper" *ngFor="let group of documentGroups">
-              <div class="rt-folder-group-header animate-fade-in" 
-                   (click)="toggleDocGroup(group.name, $event)" 
-                   [style.background]="isDocGroupExpanded(group.name) ? 'linear-gradient(90deg, rgba(49, 130, 206, 0.08) 0%, rgba(49, 130, 206, 0.01) 100%)' : '#ffffff'" 
-                   [style.border-color]="isDocGroupExpanded(group.name) ? 'rgba(49, 130, 206, 0.2)' : '#e2e8f0'"
-                   [style.border-left]="isDocGroupExpanded(group.name) ? '4px solid #3182ce' : '4px solid #48bb78'"
-                   [style.box-shadow]="isDocGroupExpanded(group.name) ? '0 2px 5px rgba(49, 130, 206, 0.08)' : '0 1px 3px rgba(0,0,0,0.03)'"
-                   style="padding: 0.7rem 0.9rem; border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid; border-radius: 6px; cursor: pointer; display: flex; align-items: center; margin-bottom: 0.5rem; transition: all 0.2s ease;">
-                <i class="fas" 
-                   [class.fa-chevron-down]="isDocGroupExpanded(group.name)" 
-                   [class.fa-chevron-right]="!isDocGroupExpanded(group.name)" 
-                   [style.color]="isDocGroupExpanded(group.name) ? '#3182ce' : '#718096'" 
-                   style="font-size: 0.75rem; width: 12px; margin-right: 8px; transition: color 0.2s;"></i>
-                <i class="fas" 
-                   [class.fa-folder]="!isDocGroupExpanded(group.name)" 
-                   [class.fa-folder-open]="isDocGroupExpanded(group.name)" 
-                   [style.color]="isDocGroupExpanded(group.name) ? '#3182ce' : '#48bb78'" 
-                   style="font-size: 1.1rem; margin-right: 8px; transition: all 0.2s;"></i>
-                <span class="rt-group-title" 
-                      [style.color]="isDocGroupExpanded(group.name) ? '#2b6cb0' : '#4a5568'"
-                      [style.font-weight]="isDocGroupExpanded(group.name) ? '700' : '600'"
-                      style="font-size: 0.82rem; letter-spacing: 0.5px; text-transform: uppercase;">{{ group.name }}</span>
-                <span class="badge badge-pill ml-auto" 
-                      [style.background-color]="isDocGroupExpanded(group.name) ? '#3182ce' : '#edf2f7'" 
-                      [style.color]="isDocGroupExpanded(group.name) ? '#ffffff' : '#718096'" 
-                      style="font-size: 0.72rem; padding: 4px 8px; font-weight: 600; border-radius: 20px; transition: all 0.2s;">{{ group.docs.length }}</span>
-              </div>
-              
-              <div class="rt-folder-group-content" *ngIf="isDocGroupExpanded(group.name)" style="display: flex; flex-direction: column; gap: 0.4rem; padding-left: 0.5rem; margin-bottom: 0.5rem;">
-                <div class="doc-item-row animate-fade-in" 
-                     *ngFor="let doc of group.docs"
-                     [class.firmado-card]="showingFirmados"
-                     [style.background]="getCardBackground(doc)"
-                     [style.border-color]="getCardBorderColor(doc)"
-                     [style.border-left]="getCardBorderLeft(doc)"
-                     (click)="(currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision') ? (doc.selected = !doc.selected) : null"
-                     (contextmenu)="onDocumentRightClick($event, doc, doc.index)"
-                     [style.box-shadow]="getCardBoxShadow(doc)"
-                     style="cursor: pointer; transition: all 0.3s ease; padding: 12px 15px; margin-bottom: 10px; border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid; border-radius: 8px; display: flex; align-items: center;">
-                  
-                  <div class="checkbox-col" *ngIf="!showingFirmados && (currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision')" style="padding-right: 15px; display: flex; align-items: center;">
-                    <div style="width: 24px; height: 24px; border-radius: 6px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; transition: all 0.2s;"
-                         [style.background-color]="doc.selected ? '#2dce89' : 'transparent'"
-                         [style.border-color]="doc.selected ? '#2dce89' : '#ccc'">
-                      <i class="fas fa-check" *ngIf="doc.selected" style="color: white; font-size: 12px;"></i>
-                    </div>
-                  </div>
-
-                  <div class="number" style="font-weight: 700; color: #8898aa; width: 30px; font-size: 1.1rem;">{{ doc.index + 1 }}</div>
-                  
-                  <div class="doc-info" style="flex: 1;">
-                    <div class="name" style="font-weight: 600; color: #32325d; display: flex; align-items: center; gap: 6px;">
-                      <span>Carpeta N° {{ doc.numero_carpeta }}</span>
-                      <span *ngIf="doc.priority === 'Prioritario'" class="badge badge-warning text-white" style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">P</span>
-                      <span *ngIf="doc.priority === 'Urgente'" class="badge badge-danger text-white" style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">U</span>
-                      
-                      <div style="display: flex; gap: 4px; align-items: center; margin-left: auto;">
-                        <span *ngIf="!(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)" class="dist-chip" style="color: #8898aa; border-color: #e9ecef; background: #f8f9fa;" title="Pendiente por publicar">
-                          <i class="fas fa-clock"></i> Por publicar
-                        </span>
-                        <span *ngIf="doc.normal == 1" class="dist-chip normal" title="Normal"><i class="fas fa-file-alt"></i> Norm</span>
-                        <span *ngIf="doc.pdf_rrss == 1" class="dist-chip pdf-rrss" title="PDF RRSS"><i class="fas fa-share-alt"></i> Redes</span>
-                        <span *ngIf="doc.oficio == 1" class="dist-chip oficio" title="Oficio"><i class="fas fa-envelope-open-text"></i> Oficio</span>
-                        <span *ngIf="doc.gaceta == 1" class="dist-chip gaceta" title="Gaceta"><i class="fas fa-book"></i> Gaceta</span>
-                        <span *ngIf="doc.sobre == 1" class="dist-chip sobre" title="Sobre"><i class="fas fa-envelope"></i> Sobre</span>
-                        <span *ngIf="doc.no_publicar == 1" class="dist-chip no-publicar" title="No Publicar"><i class="fas fa-eye-slash"></i> Oculto</span>
-                      </div>
-                    </div>
-                    <!-- Descripción extra: solo en modo Firmados -->
-                    <div *ngIf="showingFirmados" class="firmados-meta-row">
-                      <span class="firmados-chip resol" *ngIf="doc.numero_resol || doc.numero_resuelto">
-                        <i class="fas fa-hashtag"></i> {{ doc.numero_resol || doc.numero_resuelto }}
-                      </span>
-                      <span class="firmados-chip fecha" *ngIf="doc.fecha_resolucion">
-                        <i class="fas fa-calendar-check"></i> {{ doc.fecha_resolucion }}
-                      </span>
-                      <span class="firmados-chip cumplido" *ngIf="esDocCumplido(doc)" style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
-                        <i class="fas fa-check-circle" style="color: #2e7d32;"></i> Cumplido
-                      </span>
-                    </div>
-                    <div class="meta" style="font-size: 0.85rem; color: #8898aa; display: flex; gap: 15px; margin-top: 4px;">
-                      <span><i class="fas fa-layer-group"></i> {{ doc.asunto }}</span>
-                      <span style="color: #5e72e4; font-weight: 600;"><i class="fas fa-users"></i> {{ doc.cantidad }} casos agrupados</span>
-                    </div>
-
-                    <!-- Observacion -->
-                    <div *ngIf="doc.pub_observacion && doc.pub_observacion.trim() !== ''" style="display: flex; gap: 12px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
-                      <div style="font-size: 0.75rem; color: #8898aa; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px;" [title]="doc.pub_observacion">
-                        <i class="fas fa-comment-dots text-info"></i> <span>{{ doc.pub_observacion }}</span>
-                      </div>
-                    </div>
-                    
-                    <!-- Observacion de Rechazo -->
-                    <div *ngIf="!esDocCumplido(doc) && doc.rechazos_observacion && doc.rechazos_observacion.trim() !== ''" style="margin-top: 8px; margin-bottom: 2px;">
-                      <span style="font-size: 0.8rem; font-style: italic; color: #f5365c; line-height: 1.4; white-space: pre-wrap; display: block;">{{ doc.rechazos_observacion }}</span>
-                    </div>
-                  </div>
-                  
-                  <div class="actions" style="display: flex; gap: 8px; align-items: center;" (click)="$event.stopPropagation()">
-                    <!-- Botón Distribución: Solo Dirección + Firmados + No distribuido -->
-                    <button class="btn btn-sm"
-                            *ngIf="showingFirmados && currentProfile === 'Direccion' && !(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
-                            (click)="openDistributionModal(doc); $event.stopPropagation()"
-                            title="Publicar Documento"
-                            style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8f5e9; color: #2e7d32; border: none; transition: transform 0.2s;"
-                            onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                      <i class="fas fa-route" style="font-size: 1rem;"></i>
-                    </button>
-
-                    <!-- Botón VER PDF: Para todos menos Secretaria, si ya está publicado -->
-                    <button class="btn btn-sm" 
-                            *ngIf="currentProfile !== 'Secretaria' && (doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
-                            (click)="VerPDF(doc); $event.stopPropagation()" 
-                            [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
-                            style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
-                            onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                      <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
-                    </button>
-
-                    <!-- Ojo: oculto en Firmados -->
-                    <button *ngIf="!showingFirmados"
-                            class="btn btn-sm" 
-                            (click)="startImmersiveMode(doc, currentProfile); $event.stopPropagation()" 
-                            title="Visualizar Documento"
-                            style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
-                            onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                      <i class="fas fa-eye" style="font-size: 1rem;"></i>
-                    </button>
-
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Carpetas Directas (Sin Etiqueta) -->
-            <div class="doc-item-row animate-fade-in" 
-                 *ngFor="let doc of flatDocuments"
-                 [class.firmado-card]="showingFirmados"
-                 [style.background]="getCardBackground(doc)"
-                 [style.border-color]="getCardBorderColor(doc)"
-                 [style.border-left]="getCardBorderLeft(doc)"
-                 (click)="doc.selected = !doc.selected"
-                 (contextmenu)="onDocumentRightClick($event, doc, doc.index)"
-                 [style.box-shadow]="getCardBoxShadow(doc)"
-                 style="cursor: pointer; transition: all 0.3s ease; padding: 12px 15px; margin-bottom: 10px; border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid; border-radius: 8px; display: flex; align-items: center;">
-              
-              <div class="checkbox-col" *ngIf="!showingFirmados" style="padding-right: 15px; display: flex; align-items: center;">
-                <div style="width: 24px; height: 24px; border-radius: 6px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; transition: all 0.2s;"
-                     [style.background-color]="doc.selected ? '#2dce89' : 'transparent'"
-                     [style.border-color]="doc.selected ? '#2dce89' : '#ccc'">
-                  <i class="fas fa-check" *ngIf="doc.selected" style="color: white; font-size: 12px;"></i>
-                </div>
-              </div>
-
-              <div class="number" style="font-weight: 700; color: #8898aa; width: 30px; font-size: 1.1rem;">{{ doc.index + 1 }}</div>
-              
-              <div class="doc-info" style="flex: 1;">
-                <div class="name" style="font-weight: 600; color: #32325d; display: flex; align-items: center; gap: 6px;">
-                  <span>Carpeta N° {{ doc.numero_carpeta }}</span>
-                  <span *ngIf="doc.priority === 'Prioritario'" class="badge badge-warning text-white" style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">P</span>
-                  <span *ngIf="doc.priority === 'Urgente'" class="badge badge-danger text-white" style="font-size: 0.65rem; border-radius: 4px; padding: 1px 4px;">U</span>
-                  
-                  <div style="display: flex; gap: 4px; align-items: center; margin-left: auto;">
-                    <span *ngIf="!(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)" class="dist-chip" style="color: #8898aa; border-color: #e9ecef; background: #f8f9fa;" title="Pendiente por publicar">
-                      <i class="fas fa-clock"></i> Por publicar
-                    </span>
-                    <span *ngIf="doc.normal == 1" class="dist-chip normal" title="Normal"><i class="fas fa-file-alt"></i> Norm</span>
-                    <span *ngIf="doc.pdf_rrss == 1" class="dist-chip pdf-rrss" title="PDF RRSS"><i class="fas fa-share-alt"></i> Redes</span>
-                    <span *ngIf="doc.oficio == 1" class="dist-chip oficio" title="Oficio"><i class="fas fa-envelope-open-text"></i> Oficio</span>
-                    <span *ngIf="doc.gaceta == 1" class="dist-chip gaceta" title="Gaceta"><i class="fas fa-book"></i> Gaceta</span>
-                    <span *ngIf="doc.sobre == 1" class="dist-chip sobre" title="Sobre"><i class="fas fa-envelope"></i> Sobre</span>
-                    <span *ngIf="doc.no_publicar == 1" class="dist-chip no-publicar" title="No Publicar"><i class="fas fa-eye-slash"></i> Oculto</span>
-                  </div>
-                </div>
-                <!-- Descripción extra: solo en modo Firmados -->
-                <div *ngIf="showingFirmados" class="firmados-meta-row">
-                  <span class="firmados-chip resol" *ngIf="doc.numero_resol || doc.numero_resuelto">
-                    <i class="fas fa-hashtag"></i> {{ doc.numero_resol || doc.numero_resuelto }}
-                  </span>
-                  <span class="firmados-chip fecha" *ngIf="doc.fecha_resolucion">
-                    <i class="fas fa-calendar-check"></i> {{ doc.fecha_resolucion }}
-                  </span>
-                  <span class="firmados-chip cumplido" *ngIf="esDocCumplido(doc)" style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
-                    <i class="fas fa-check-circle" style="color: #2e7d32;"></i> Cumplido
-                  </span>
-                </div>
-                <div class="meta" style="font-size: 0.85rem; color: #8898aa; display: flex; gap: 15px; margin-top: 4px;">
-                  <span><i class="fas fa-layer-group"></i> {{ doc.asunto }}</span>
-                  <span style="color: #5e72e4; font-weight: 600;"><i class="fas fa-users"></i> {{ doc.cantidad }} casos agrupados</span>
-                </div>
-
-                <!-- Observacion -->
-                <div *ngIf="doc.pub_observacion && doc.pub_observacion.trim() !== ''" style="display: flex; gap: 12px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
-                  <div style="font-size: 0.75rem; color: #8898aa; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px;" [title]="doc.pub_observacion">
-                    <i class="fas fa-comment-dots text-info"></i> <span>{{ doc.pub_observacion }}</span>
-                  </div>
-                </div>
-                
-                <!-- Observacion de Rechazo -->
-                <div *ngIf="!esDocCumplido(doc) && doc.rechazos_observacion && doc.rechazos_observacion.trim() !== ''" style="margin-top: 8px; margin-bottom: 2px;">
-                  <span style="font-size: 0.8rem; font-style: italic; color: #f5365c; line-height: 1.4; white-space: pre-wrap; display: block;">{{ doc.rechazos_observacion }}</span>
-                </div>
-              </div>
-              
-              <div class="actions" style="display: flex; gap: 8px; align-items: center;" (click)="$event.stopPropagation()">
-                <!-- Botón Distribución: Solo Dirección + Firmados + No distribuido -->
-                <button class="btn btn-sm"
-                        *ngIf="showingFirmados && currentProfile === 'Direccion' && !(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
-                        (click)="openDistributionModal(doc); $event.stopPropagation()"
-                        title="Publicar Documento"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8f5e9; color: #2e7d32; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-route" style="font-size: 1rem;"></i>
-                </button>
-
-                <!-- Botón VER PDF: Para todos menos Secretaria, si ya está publicado -->
-                <button class="btn btn-sm" 
-                        *ngIf="currentProfile !== 'Secretaria' && (doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
-                        (click)="VerPDF(doc); $event.stopPropagation()" 
-                        [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
-                </button>
-
-                <!-- Ojo: oculto en Firmados -->
-                <button *ngIf="!showingFirmados"
-                        class="btn btn-sm" 
-                        (click)="startImmersiveMode(doc, currentProfile); $event.stopPropagation()" 
-                        title="Visualizar Documento"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-eye" style="font-size: 1rem;"></i>
-                </button>
-
-              </div>
-            </div>
-          </ng-container>
-
-          <!-- Si el perfil NO es Jefe, Secretaria, Direccion ni Aprobador, mostramos la lista plana original -->
-          <ng-container *ngIf="currentProfile !== 'Jefe' && currentProfile !== 'Secretaria' && currentProfile !== 'Direccion' && currentProfile !== 'Aprobador' && currentProfile !== 'Revision'">
-            <div class="doc-item-row animate-fade-in" 
-                 *ngFor="let doc of filteredDocumentsList; let idx = index"
-                 [class.firmado-card]="showingFirmados"
-                 [style.background]="getCardBackground(doc)"
-                 [style.border-color]="getCardBorderColor(doc)"
-                 [style.border-left]="getCardBorderLeft(doc)"
-                 (click)="currentProfile !== 'Edicion' ? (doc.selected = !doc.selected) : null"
-                 (contextmenu)="onDocumentRightClick($event, doc, idx)"
-                 [style.box-shadow]="getCardBoxShadow(doc)"
-                 style="cursor: pointer; transition: all 0.3s ease; padding: 12px 15px; margin-bottom: 10px; border-radius: 8px; display: flex; align-items: center;">
-              
-              <div class="checkbox-col" *ngIf="currentProfile !== 'Edicion' && !showingFirmados" style="padding-right: 15px; display: flex; align-items: center;">
-                <div style="width: 24px; height: 24px; border-radius: 6px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; transition: all 0.2s;"
-                     [style.background-color]="doc.selected ? '#2dce89' : 'transparent'"
-                     [style.border-color]="doc.selected ? '#2dce89' : '#ccc'">
-                  <i class="fas fa-check" *ngIf="doc.selected" style="color: white; font-size: 12px;"></i>
-                </div>
-              </div>
-
-              <div class="number" style="font-weight: 700; color: #8898aa; width: 30px; font-size: 1.1rem;">{{ idx + 1 }}</div>
-              
-              <div class="doc-info" style="flex: 1;">
-                <div class="name" style="font-weight: 600; color: #32325d; display: flex; align-items: center; gap: 6px;">
-                  <span>Carpeta N° {{ doc.numero_carpeta }}</span>
-                  
-                  <div style="display: flex; gap: 4px; align-items: center; margin-left: auto;">
-                    <span *ngIf="!(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)" class="dist-chip" style="color: #8898aa; border-color: #e9ecef; background: #f8f9fa;" title="Pendiente por publicar">
-                      <i class="fas fa-clock"></i> Por publicar
-                    </span>
-                    <span *ngIf="doc.normal == 1" class="dist-chip normal" title="Normal"><i class="fas fa-file-alt"></i> Norm</span>
-                    <span *ngIf="doc.pdf_rrss == 1" class="dist-chip pdf-rrss" title="PDF RRSS"><i class="fas fa-share-alt"></i> Redes</span>
-                    <span *ngIf="doc.oficio == 1" class="dist-chip oficio" title="Oficio"><i class="fas fa-envelope-open-text"></i> Oficio</span>
-                    <span *ngIf="doc.gaceta == 1" class="dist-chip gaceta" title="Gaceta"><i class="fas fa-book"></i> Gaceta</span>
-                    <span *ngIf="doc.sobre == 1" class="dist-chip sobre" title="Sobre"><i class="fas fa-envelope"></i> Sobre</span>
-                    <span *ngIf="doc.no_publicar == 1" class="dist-chip no-publicar" title="No Publicar"><i class="fas fa-eye-slash"></i> Oculto</span>
-                  </div>
-                </div>
-                <!-- Descripción extra: solo en modo Firmados -->
-                <div *ngIf="showingFirmados" class="firmados-meta-row">
-                  <span class="firmados-chip resol" *ngIf="doc.numero_resol || doc.numero_resuelto">
-                    <i class="fas fa-hashtag"></i> {{ doc.numero_resol || doc.numero_resuelto }}
-                  </span>
-                  <span class="firmados-chip fecha" *ngIf="doc.fecha_resolucion">
-                    <i class="fas fa-calendar-check"></i> {{ doc.fecha_resolucion }}
-                  </span>
-                  <span class="firmados-chip cumplido" *ngIf="esDocCumplido(doc)" style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
-                    <i class="fas fa-check-circle" style="color: #2e7d32;"></i> Cumplido
-                  </span>
-                </div>
-                <div class="meta" style="font-size: 0.85rem; color: #8898aa; display: flex; gap: 15px; margin-top: 4px;">
-                  <span><i class="fas fa-layer-group"></i> {{ doc.asunto }}</span>
-                  <span style="color: #5e72e4; font-weight: 600;"><i class="fas fa-users"></i> {{ doc.cantidad }} casos agrupados</span>
-                </div>
-
-                <!-- Observacion -->
-                <div *ngIf="doc.pub_observacion" style="display: flex; gap: 12px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
-                  <div style="font-size: 0.75rem; color: #8898aa; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px;" [title]="doc.pub_observacion">
-                    <i class="fas fa-comment-dots text-info"></i> <span>{{ doc.pub_observacion }}</span>
-                  </div>
-                </div>
-
-                <!-- Observacion de Rechazo -->
-                <div *ngIf="!esDocCumplido(doc) && doc.rechazos_observacion && doc.rechazos_observacion.trim() !== ''" style="margin-top: 8px; margin-bottom: 2px;">
-                  <span style="font-size: 0.8rem; font-style: italic; color: #f5365c; line-height: 1.4; white-space: pre-wrap; display: block;">{{ doc.rechazos_observacion }}</span>
-                </div>
-              </div>
-              
-              <div class="actions" style="display: flex; gap: 8px; align-items: center;">
-                
-                <button class="btn btn-sm" 
-                        *ngIf="doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1"
-                        (click)="VerPDF(doc); $event.stopPropagation()" 
-                        [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
-                </button>
-
-                <!-- Botón Procesar: Solo Edicion (Redactor) + Firmados + Numero Resolucion generado -->
-                <button class="btn btn-sm"
-                        *ngIf="showingFirmados && currentProfile === 'Edicion' && (doc.numero_resol || doc.numero_resuelto)"
-                        (click)="openProcessModal(doc); $event.stopPropagation()"
-                        title="Procesar Casos"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #fff3e0; color: #f57c00; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-cogs" style="font-size: 1rem;"></i>
-                </button>
-
-                <!-- Lápiz edición: oculto en Firmados -->
-                <button class="btn btn-sm" 
-                        *ngIf="currentProfile === 'Edicion' && !showingFirmados"
-                        (click)="startImmersiveMode(doc, 'Edicion'); $event.stopPropagation()" 
-                        title="Editar y Redactar"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e0f2f1; color: #00897b; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-pencil-alt" style="font-size: 1rem;"></i>
-                </button>
-
-                <!-- Ojo: oculto en Firmados -->
-                <button class="btn btn-sm" 
-                        *ngIf="!showingFirmados"
-                        (click)="startImmersiveMode(doc, currentProfile === 'Edicion' ? 'Revision' : currentProfile); $event.stopPropagation()" 
-                        title="Visualizar Documento"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-eye" style="font-size: 1rem;"></i>
-                </button>
-
-                <!-- Botón Resolución (ADMINISTRADOR) -->
-                <button *ngIf="(currentProfile === 'Edicion' || (currentProfile === 'Revision' && showingFirmados)) && (jwtData?.userCargo?.toUpperCase() === 'ADMINISTRADOR')"
-                        class="btn btn-sm" 
-                        (click)="startImmersiveMode(doc, 'Edicion'); $event.stopPropagation()" 
-                        title="Resolución (ADMINISTRADOR)"
-                        style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e0f7fa; color: #006064; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                  <i class="fas fa-user-shield" style="font-size: 1rem;"></i>
-                </button>
-              </div>
-            </div>
-          </ng-container>
-        </div>
       </div>
     </div>
-  </div>
 
-  <!-- Menu Contextual Clic Derecho -->
-  <div class="custom-context-menu" 
-       *ngIf="contextMenuVisible" 
-       [style.top.px]="contextMenuCoords.y" 
-       [style.left.px]="contextMenuCoords.x"
-       (click)="$event.stopPropagation()">
-    
-    <ng-container *ngIf="contextMenuType === 'folder'">
-      <div class="context-menu-item" (click)="openSelectedFolder()">
-        <i class="fas fa-folder-open text-teal"></i> Abrir Carpeta
-      </div>
-      <div class="context-menu-item" (click)="startImmersiveFromFolder()">
-        <i class="fas fa-clone text-primary"></i> Abrir 
-      </div>
-    </ng-container>
+    <!-- Menu Contextual Clic Derecho -->
+    <div class="custom-context-menu" *ngIf="contextMenuVisible" [style.top.px]="contextMenuCoords.y"
+      [style.left.px]="contextMenuCoords.x" (click)="$event.stopPropagation()">
 
-    <ng-container *ngIf="contextMenuType === 'document'">
-
-      <!-- CASO: Firmados + Dirección → Solo opción Publicar -->
-      <ng-container *ngIf="showingFirmados && currentProfile === 'Direccion'">
-        <div class="context-menu-item" (click)="openDistributionModal(contextMenuData)">
-          <i class="fas fa-route text-success"></i> Publicar
+      <ng-container *ngIf="contextMenuType === 'folder'">
+        <div class="context-menu-item" (click)="openSelectedFolder()">
+          <i class="fas fa-folder-open text-teal"></i> Abrir Carpeta
+        </div>
+        <div class="context-menu-item" (click)="startImmersiveFromFolder()">
+          <i class="fas fa-clone text-primary"></i> Abrir
         </div>
       </ng-container>
 
-      <!-- CASO NORMAL: Fuera de Firmados -->
-      <ng-container *ngIf="!showingFirmados">
-        <ng-container *ngIf="currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision'">
-          <div class="context-menu-item" (click)="setDocPriority(contextMenuData, 'Normal')">
-            <i class="fas fa-check text-success"></i> Normal
+      <ng-container *ngIf="contextMenuType === 'document'">
+
+        <!-- CASO: Firmados + Dirección → Solo opción Publicar -->
+        <ng-container *ngIf="showingFirmados && currentProfile === 'Direccion'">
+          <div class="context-menu-item" (click)="openDistributionModal(contextMenuData)">
+            <i class="fas fa-route text-success"></i> Publicar
           </div>
-          <div class="context-menu-item" (click)="setDocPriority(contextMenuData, 'Prioritario')">
-            <i class="fas fa-exclamation-circle text-warning"></i> Prioritario
-          </div>
-          <div class="context-menu-item" (click)="setDocPriority(contextMenuData, 'Urgente')">
-            <i class="fas fa-bolt text-danger"></i> Urgente
-          </div>
-          <div class="context-divider" style="height: 1px; background-color: #e2e8f0; margin: 0.3rem 0;"></div>
-          <div class="context-menu-item" (click)="setDocTag(contextMenuData)">
-            <i class="fas fa-tag text-info"></i> Etiqueta
-          </div>
-          <div class="context-divider" style="height: 1px; background-color: #e2e8f0; margin: 0.3rem 0;"></div>
         </ng-container>
 
-        <div class="context-menu-item" (click)="startImmersiveMode(contextMenuData, currentProfile === 'Edicion' ? 'Revision' : currentProfile)">
-          <i class="fas fa-eye text-teal"></i> Ver 
-        </div>
-        <div class="context-menu-item" *ngIf="isMinistro" (click)="approveFast(contextMenuData)">
-          <i class="fas fa-signature text-success"></i> Firmar Rápido
-        </div>
-        <div class="context-menu-item text-danger" (click)="cancelFast(contextMenuData)">
-          <i class="fas fa-times text-danger"></i> Anular Carpeta
-        </div>
+        <!-- CASO NORMAL: Fuera de Firmados -->
+        <ng-container *ngIf="!showingFirmados">
+          <ng-container
+            *ngIf="currentProfile === 'Jefe' || currentProfile === 'Secretaria' || currentProfile === 'Direccion' || currentProfile === 'Revision'">
+            <div class="context-menu-item" (click)="setDocPriority(contextMenuData, 'Normal')">
+              <i class="fas fa-check text-success"></i> Normal
+            </div>
+            <div class="context-menu-item" (click)="setDocPriority(contextMenuData, 'Prioritario')">
+              <i class="fas fa-exclamation-circle text-warning"></i> Prioritario
+            </div>
+            <div class="context-menu-item" (click)="setDocPriority(contextMenuData, 'Urgente')">
+              <i class="fas fa-bolt text-danger"></i> Urgente
+            </div>
+            <div class="context-divider" style="height: 1px; background-color: #e2e8f0; margin: 0.3rem 0;"></div>
+            <div class="context-menu-item" (click)="setDocTag(contextMenuData)">
+              <i class="fas fa-tag text-info"></i> Etiqueta
+            </div>
+            <div class="context-divider" style="height: 1px; background-color: #e2e8f0; margin: 0.3rem 0;"></div>
+          </ng-container>
+
+          <div class="context-menu-item"
+            (click)="startImmersiveMode(contextMenuData, currentProfile === 'Edicion' ? 'Revision' : currentProfile)">
+            <i class="fas fa-eye text-teal"></i> Ver
+          </div>
+          <div class="context-menu-item" *ngIf="isMinistro" (click)="approveFast(contextMenuData)">
+            <i class="fas fa-signature text-success"></i> Firmar Rápido
+          </div>
+          <div class="context-menu-item text-danger" (click)="cancelFast(contextMenuData)">
+            <i class="fas fa-times text-danger"></i> Anular Carpeta
+          </div>
+        </ng-container>
+
+        <!-- CASO: Firmados pero NO es Dirección → Sin menu contextual (vacío) -->
       </ng-container>
-
-      <!-- CASO: Firmados pero NO es Dirección → Sin menu contextual (vacío) -->
-    </ng-container>
-  </div>
-</div>
-
-<!-- /resueltos-root -->
-
-<!-- ==================== MODAL DE DISTRIBUCIÓN ==================== -->
-<div class="dist-modal-backdrop" *ngIf="isDistributionModalOpen" (click)="closeDistributionModal()">
-  <div class="dist-modal-card" (click)="$event.stopPropagation()">
-
-    <!-- Header -->
-    <div class="dist-modal-header">
-      <div class="dist-modal-icon">
-        <i class="fas fa-route"></i>
-      </div>
-      <div>
-        <h3 class="dist-modal-title">Instrucciones de Distribución</h3>
-        <p class="dist-modal-subtitle">Carpeta N° <strong>{{ selectedDocForDistribution?.numero_carpeta }}</strong></p>
-      </div>
-      <button class="dist-close-btn" (click)="closeDistributionModal()">&times;</button>
     </div>
+  </div>
 
-    <!-- Body -->
-    <div class="dist-modal-body">
-      <p class="dist-instruction">Seleccione los canales de publicación para esta carpeta:</p>
+  <!-- /resueltos-root -->
 
-      <div class="dist-checklist-grid">
-        <label class="dist-check-item"
-               *ngFor="let option of distributionOptions"
-               [class.is-no-publicar]="option === 'NO PUBLICAR'"
-               [class.checked]="isOptionChecked(option)">
-          <input type="checkbox"
-                 [checked]="isOptionChecked(option)"
-                 (change)="toggleDistributionOption(option)">
-          <span class="dist-check-box">
-            <i class="fas fa-check"></i>
-          </span>
-          <span class="dist-check-label">{{ option }}</span>
-        </label>
+  <!-- ==================== MODAL DE DISTRIBUCIÓN ==================== -->
+  <div class="dist-modal-backdrop" *ngIf="isDistributionModalOpen" (click)="closeDistributionModal()">
+    <div class="dist-modal-card" (click)="$event.stopPropagation()">
+
+      <!-- Header -->
+      <div class="dist-modal-header">
+        <div class="dist-modal-icon">
+          <i class="fas fa-route"></i>
+        </div>
+        <div>
+          <h3 class="dist-modal-title">Instrucciones de Distribución</h3>
+          <p class="dist-modal-subtitle">Carpeta N° <strong>{{ selectedDocForDistribution?.numero_carpeta }}</strong>
+          </p>
+        </div>
+        <button class="dist-close-btn" (click)="closeDistributionModal()">&times;</button>
       </div>
 
-      <!-- Observaciones -->
-      <div class="dist-observacion-section" style="margin-top: 20px;">
-        <label style="font-weight: 600; color: #32325d; margin-bottom: 8px; display: block;">Observación</label>
-        <textarea 
-          class="form-control" 
-          rows="3" 
-          placeholder="Ingrese una observación opcional para la distribución..."
-          [(ngModel)]="distributionObservacion"
-          style="border-radius: 8px; border: 1px solid #cad1d7; box-shadow: 0 1px 3px rgba(50, 50, 93, 0.15); width: 100%; resize: none;">
+      <!-- Body -->
+      <div class="dist-modal-body">
+        <p class="dist-instruction">Seleccione los canales de publicación para esta carpeta:</p>
+
+        <div class="dist-checklist-grid">
+          <label class="dist-check-item" *ngFor="let option of distributionOptions"
+            [class.is-no-publicar]="option === 'NO PUBLICAR'" [class.checked]="isOptionChecked(option)">
+            <input type="checkbox" [checked]="isOptionChecked(option)" (change)="toggleDistributionOption(option)">
+            <span class="dist-check-box">
+              <i class="fas fa-check"></i>
+            </span>
+            <span class="dist-check-label">{{ option }}</span>
+          </label>
+        </div>
+
+        <!-- Observaciones -->
+        <div class="dist-observacion-section" style="margin-top: 20px;">
+          <label style="font-weight: 600; color: #32325d; margin-bottom: 8px; display: block;">Observación</label>
+          <textarea class="form-control" rows="3" placeholder="Ingrese una observación opcional para la distribución..."
+            [(ngModel)]="distributionObservacion"
+            style="border-radius: 8px; border: 1px solid #cad1d7; box-shadow: 0 1px 3px rgba(50, 50, 93, 0.15); width: 100%; resize: none;">
         </textarea>
+        </div>
+
+
+        <!-- Resumen de Selección -->
+        <div class="dist-summary" *ngIf="selectedDistributions.size > 0">
+          <i class="fas fa-route"></i>
+          <span>Canales: <strong>{{ selectedDistributions.size }}</strong> seleccionados</span>
+        </div>
       </div>
 
-
-      <!-- Resumen de Selección -->
-      <div class="dist-summary" *ngIf="selectedDistributions.size > 0">
-        <i class="fas fa-route"></i>
-        <span>Canales: <strong>{{ selectedDistributions.size }}</strong> seleccionados</span>
+      <!-- Footer -->
+      <div class="dist-modal-footer">
+        <button class="dist-btn-cancel" (click)="closeDistributionModal()">
+          <i class="fas fa-times"></i> Cancelar
+        </button>
+        <button class="dist-btn-accept" (click)="saveDistribution()">
+          <i class="fas fa-check"></i> Aceptar
+        </button>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="dist-modal-footer">
-      <button class="dist-btn-cancel" (click)="closeDistributionModal()">
-        <i class="fas fa-times"></i> Cancelar
-      </button>
-      <button class="dist-btn-accept" (click)="saveDistribution()">
-        <i class="fas fa-check"></i> Aceptar
-      </button>
     </div>
   </div>
-</div>
 </div>
 
 <!-- ==================== MODAL DE PROCESAR CASOS (FULL SCREEN) ==================== -->
@@ -781,7 +838,8 @@
         </div>
         <div>
           <h3 class="process-full-title">Procesar Casos de Resolución</h3>
-          <p class="process-full-subtitle">Carpeta N° <strong>{{ selectedDocForProcessing?.numero_carpeta }}</strong></p>
+          <p class="process-full-subtitle">Carpeta N° <strong>{{ selectedDocForProcessing?.numero_carpeta }}</strong>
+          </p>
         </div>
       </div>
       <button class="process-full-close-btn" (click)="closeProcessModal()">&times;</button>
@@ -816,14 +874,10 @@
 
       <!-- Tabs Navigation Bar -->
       <div class="process-tabs-nav" *ngIf="!loadingProcessData">
-        <button class="tab-nav-btn" 
-                [class.active]="activeTab === 'casos'"
-                (click)="activeTab = 'casos'">
+        <button class="tab-nav-btn" [class.active]="activeTab === 'casos'" (click)="activeTab = 'casos'">
           <i class="fas fa-list-ul"></i> Lista de Casos
         </button>
-        <button class="tab-nav-btn" 
-                [class.active]="activeTab === 'detalles'"
-                (click)="activeTab = 'detalles'">
+        <button class="tab-nav-btn" [class.active]="activeTab === 'detalles'" (click)="activeTab = 'detalles'">
           <i class="fas fa-sliders-h"></i> Detalles de Publicación
         </button>
       </div>
@@ -843,7 +897,7 @@
                 <th style="width: 12%;">Cédula</th>
                 <th style="width: 25%;">Nombres y Apellidos</th>
                 <th>Asunto / Dependencia Jerárquica Completa</th>
-                <th *ngIf="isAscensoType" style="width: 10%;">Orden</th>
+                <th *ngIf="isAscensoType && extractedCases.length > 1" style="width: 10%;">Orden</th>
               </tr>
             </thead>
             <tbody>
@@ -851,19 +905,15 @@
                 <td class="cedula-cell">{{ caso.cedula }}</td>
                 <td class="nombre-cell">{{ caso.nombre }}</td>
                 <td class="asunto-cell">
-                  <textarea class="asunto-textarea" 
-                            [(ngModel)]="caso.asunto"
-                            placeholder="Escriba el asunto o dependencia jerárquica..."
-                            rows="2"></textarea>
+                  <textarea class="asunto-textarea" [(ngModel)]="caso.asunto"
+                    placeholder="Escriba el asunto o dependencia jerárquica..." rows="2"></textarea>
                 </td>
-                <td *ngIf="isAscensoType" class="orden-cell">
-                  <input type="number" 
-                         class="orden-input" 
-                         [(ngModel)]="caso.orden">
+                <td *ngIf="isAscensoType && extractedCases.length > 1" class="orden-cell">
+                  <input type="number" class="orden-input" [(ngModel)]="caso.orden">
                 </td>
               </tr>
               <tr *ngIf="extractedCases.length === 0">
-                <td [attr.colspan]="isAscensoType ? 4 : 3" class="empty-cell">
+                <td [attr.colspan]="(isAscensoType && extractedCases.length > 1) ? 4 : 3" class="empty-cell">
                   <i class="fas fa-exclamation-triangle"></i> No se encontraron casos en este documento.
                 </td>
               </tr>
@@ -875,33 +925,34 @@
       <!-- Tab 2: Detalles de Publicacion -->
       <div *ngIf="!loadingProcessData && activeTab === 'detalles'" class="process-tab-content details-tab-pane">
         <div class="details-form-container">
-          
+
           <!-- Instrucciones Text Area -->
           <div class="form-group-item">
             <label class="form-label-title">
-              <i class="fas fa-info-circle text-info" style="color: #2e5a73 !important;"></i> Instrucciones Internas / Guías de Redacción
+              <i class="fas fa-info-circle text-info" style="color: #2e5a73 !important;"></i> Instrucciones Internas /
+              Guías de Redacción
             </label>
-            <textarea class="form-control-custom" 
-                      [(ngModel)]="processingInstrucciones" 
-                      placeholder="Escriba las instrucciones internas de edición o guías de redacción para este resuelto..." 
-                      rows="4"></textarea>
+            <textarea class="form-control-custom" [(ngModel)]="processingInstrucciones"
+              placeholder="Escriba las instrucciones internas de edición o guías de redacción para este resuelto..."
+              rows="4"></textarea>
           </div>
 
           <!-- Observaciones Text Area -->
           <div class="form-group-item">
             <label class="form-label-title">
-              <i class="fas fa-comment-alt text-warning" style="color: #fb6340 !important;"></i> Observaciones de Publicación
+              <i class="fas fa-comment-alt text-warning" style="color: #fb6340 !important;"></i> Observaciones de
+              Publicación
             </label>
-            <textarea class="form-control-custom" 
-                      [(ngModel)]="processingObservaciones" 
-                      placeholder="Escriba las observaciones generales del documento para el visor de resueltos..." 
-                      rows="4"></textarea>
+            <textarea class="form-control-custom" [(ngModel)]="processingObservaciones"
+              placeholder="Escriba las observaciones generales del documento para el visor de resueltos..."
+              rows="4"></textarea>
           </div>
 
           <!-- Publicacion Select Combo -->
           <div class="form-group-item">
             <label class="form-label-title">
-              <i class="fas fa-lock text-success" style="color: #2dce89 !important;"></i> Nivel de Publicidad / Publicación
+              <i class="fas fa-lock text-success" style="color: #2dce89 !important;"></i> Nivel de Publicidad /
+              Publicación
             </label>
             <div class="select-wrapper">
               <select class="form-select-custom" [(ngModel)]="processingPublicacion">
@@ -923,9 +974,8 @@
       <button class="btn-cancel" (click)="closeProcessModal()">
         <i class="fas fa-times"></i> Cancelar
       </button>
-      <button class="btn-accept" 
-              (click)="saveProcessedCases()"
-              [disabled]="extractedCases.length === 0 || loadingProcessData">
+      <button class="btn-accept" (click)="saveProcessedCases()"
+        [disabled]="extractedCases.length === 0 || loadingProcessData">
         <i class="fas fa-check"></i> Procesar Todo
       </button>
     </div>
@@ -934,26 +984,12 @@
 </div>
 
 <!-- ==================== VISTA INMERSIVA (TINDER-STYLE PDF VIEW) ==================== -->
-<app-tinder-pdf-viewer
-  *ngIf="immersiveMode"
-  #tinderViewer
-  [documents]="documents"
-  [useCanvas]="true"
-  [startIndex]="currentDocIndex"
-  [jwtData]="jwtData"
-  [profile]="viewerProfile"
-  [isMinistro]="isMinistro"
-  [loading]="loadingDocuments"
-  [pdfUrlResolver]="resolvePdfUrl"
-  [defaultBasamentoLegal]="fundamentoGlobal"
-  approveLabel="Aprobar y Firmar"
-  rejectLabel="Rechazar"
-  (close)="onTinderClose()"
-  (approve)="onTinderApprove($event)"
-  (reject)="onTinderReject($event)"
-  (approvedAndSigned)="onTinderDocumentRouted($event, 'Firmado por Ministro')"
-  (navigate)="onTinderNavigate($event)"
-  (pdfLoadError)="onTinderPdfError($event)"
+<app-tinder-pdf-viewer *ngIf="immersiveMode" #tinderViewer [documents]="documents" [useCanvas]="true"
+  [startIndex]="currentDocIndex" [jwtData]="jwtData" [profile]="viewerProfile" [isMinistro]="isMinistro"
+  [loading]="loadingDocuments" [pdfUrlResolver]="resolvePdfUrl" [defaultBasamentoLegal]="fundamentoGlobal"
+  approveLabel="Aprobar y Firmar" rejectLabel="Rechazar" (close)="onTinderClose()" (approve)="onTinderApprove($event)"
+  (reject)="onTinderReject($event)" (approvedAndSigned)="onTinderDocumentRouted($event, 'Firmado por Ministro')"
+  (navigate)="onTinderNavigate($event)" (pdfLoadError)="onTinderPdfError($event)"
   (sendToReview)="onTinderDocumentRouted($event, 'Revisión (Resolución)')"
   (sendToBoss)="onTinderDocumentRouted($event, 'Revisión (Jefe)')"
   (sendToSecretariat)="onTinderDocumentRouted($event, 'Revisión (Secretaría)')"
@@ -981,11 +1017,9 @@
     <div class="adv-search-body">
       <div class="search-input-wrapper">
         <i class="fas fa-search search-icon-left"></i>
-        <input type="text" id="advancedSearchInput" class="adv-search-input" 
-               placeholder="Buscar por N° Carpeta, Cédula, Asunto o Etiqueta..." 
-               [(ngModel)]="advancedSearchQuery" 
-               (keyup.enter)="performAdvancedSearch()"
-               autocomplete="off">
+        <input type="text" id="advancedSearchInput" class="adv-search-input"
+          placeholder="Buscar por N° Carpeta, Cédula, Asunto o Etiqueta..." [(ngModel)]="advancedSearchQuery"
+          (keyup.enter)="performAdvancedSearch()" autocomplete="off">
         <button class="btn-search-action" (click)="performAdvancedSearch()" [disabled]="isSearchingAdvanced">
           <span *ngIf="!isSearchingAdvanced">Buscar</span>
           <i *ngIf="isSearchingAdvanced" class="fas fa-spinner fa-spin"></i>
@@ -994,7 +1028,7 @@
 
       <!-- Resultados de Búsqueda -->
       <div class="adv-search-results-area">
-        
+
         <!-- Estado: Inicial -->
         <div class="search-state-empty" *ngIf="advancedSearchStatus === 'idle'">
           <i class="fas fa-folder-open text-muted" style="font-size: 3rem; margin-bottom: 15px; opacity: 0.5;"></i>
@@ -1018,16 +1052,17 @@
         <!-- Estado: Con Resultados -->
         <div class="search-results-list" *ngIf="advancedSearchStatus === 'success'">
           <div class="result-stats">
-            <span class="badge badge-success" style="font-size: 0.8rem;">{{ advancedSearchResults.length }}</span> resultados encontrados
+            <span class="badge badge-success" style="font-size: 0.8rem;">{{ advancedSearchResults.length }}</span>
+            resultados encontrados
           </div>
-          
+
           <div class="result-card animate-fade-in" *ngFor="let res of advancedSearchResults">
             <div class="result-card-left">
               <div class="result-number">Carpeta N° {{ res.numero_carpeta }}</div>
               <div class="result-subject">{{ res.asunto }}</div>
               <div class="result-meta">
                 <span><i class="fas fa-calendar-alt"></i> {{ res.fecha_resolucion }}</span>
-                
+
               </div>
               <div *ngIf="res.observacion" class="result-obs">
                 <i class="fas fa-info-circle"></i> {{ res.observacion }}
@@ -1038,7 +1073,7 @@
                 <i class="fas" [class.fa-plus]="!res.expanded" [class.fa-minus]="res.expanded"></i>
               </button>
             </div>
-            
+
             <!-- Detalles Extendidos -->
             <div class="result-details-expand" [class.show]="res.expanded">
               <div>
@@ -1048,14 +1083,15 @@
                 <div class="details-content" *ngIf="!res.loadingDetails && res.detailsLoaded">
                   <!-- Data from Root Object -->
                   <div class="detail-item" *ngIf="res.rechazo">
-                    <span class="detail-label"><i class="fas fa-exclamation-triangle text-danger"></i> Rechazo/Observación:</span>
+                    <span class="detail-label"><i class="fas fa-exclamation-triangle text-danger"></i>
+                      Rechazo/Observación:</span>
                     <span class="detail-value text-danger">{{ res.rechazo }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="detail-label"><i class="fas fa-comments text-success"></i> Comentarios:</span>
                     <span class="detail-value">{{ res.comentarios_count }} registrados</span>
                   </div>
-                  
+
                   <!-- Data from Tracking API -->
                   <div class="detail-item" *ngIf="res.estadoCarpeta">
                     <span class="detail-label"><i class="fas fa-info-circle text-info"></i> Estado actual:</span>

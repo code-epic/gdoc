@@ -2107,6 +2107,48 @@ export class ResueltoCanvasComponent
         currentSandbox.pageEl.scrollHeight >
           currentSandbox.pageEl.clientHeight + 2;
 
+      if (isOverflow && child.nodeName === "TABLE") {
+        // Dividir filas de tabla que desbordan la página actual hacia la siguiente
+        const tableEl = child as HTMLTableElement;
+        const tbody = tableEl.tBodies[0] || tableEl;
+        const rows = Array.from(tbody.querySelectorAll(":scope > tr"));
+        if (rows.length > 1) {
+          const overflowRows: Element[] = [];
+          while (rows.length > 1) {
+            const cRect = currentSandbox.pageEl.getBoundingClientRect();
+            const lRect = currentSandbox.casesListEl.getBoundingClientRect();
+            const stillOverflows =
+              cRect.bottom - lRect.bottom < 76 ||
+              currentSandbox.pageEl.scrollHeight >
+                currentSandbox.pageEl.clientHeight + 2;
+            if (!stillOverflows) break;
+            const lastRow = rows.pop()!;
+            tbody.removeChild(lastRow);
+            overflowRows.unshift(lastRow);
+          }
+
+          if (overflowRows.length > 0) {
+            const htmlForPage = currentSandbox.casesListEl.innerHTML;
+            newPages.push({
+              pageIndex: currentPageIdx,
+              headerHtml: "",
+              casesHtml: htmlForPage,
+              casesHtmlSafe: this.sanitizer.bypassSecurityTrustHtml(htmlForPage),
+            });
+
+            currentPageIdx++;
+            currentSandbox = createSandboxPage(currentPageIdx);
+
+            const nextTable = tableEl.cloneNode(false) as HTMLTableElement;
+            const nextTbody = document.createElement("tbody");
+            overflowRows.forEach((r) => nextTbody.appendChild(r));
+            nextTable.appendChild(nextTbody);
+            currentSandbox.casesListEl.appendChild(nextTable);
+            continue;
+          }
+        }
+      }
+
       if (isOverflow && currentSandbox.casesListEl.childNodes.length > 1) {
         currentSandbox.casesListEl.removeChild(child);
         const htmlForPage = currentSandbox.casesListEl.innerHTML;
@@ -2215,6 +2257,15 @@ export class ResueltoCanvasComponent
       "H5",
       "H6",
       "IMG",
+      "TABLE",
+      "THEAD",
+      "TBODY",
+      "TFOOT",
+      "TR",
+      "TD",
+      "TH",
+      "COLGROUP",
+      "COL",
     ];
 
     if (node.nodeType === Node.ELEMENT_NODE) {
@@ -2252,9 +2303,13 @@ export class ResueltoCanvasComponent
         el.parentNode?.replaceChild(fragment, el);
       } else {
         // Capturar estilos seguros
+        const className = el.className;
         const textAlign = el.style.textAlign;
         const textIndent = el.style.textIndent;
         const marginLeft = el.style.marginLeft;
+        const padding = el.style.padding;
+        const paddingTop = el.style.paddingTop;
+        const paddingBottom = el.style.paddingBottom;
         const paddingLeft = el.style.paddingLeft;
         const paddingRight = el.style.paddingRight;
         const fontFamily = el.style.fontFamily;
@@ -2262,6 +2317,11 @@ export class ResueltoCanvasComponent
         const lineHeight = el.style.lineHeight;
         const marginTop = el.style.marginTop;
         const marginBottom = el.style.marginBottom;
+        const width = el.style.width;
+        const border = el.style.border;
+        const borderCollapse = el.style.borderCollapse;
+        const verticalAlign = el.style.verticalAlign;
+        const whiteSpace = el.style.whiteSpace;
 
         const isUnderline =
           el.style.textDecoration &&
@@ -2276,9 +2336,13 @@ export class ResueltoCanvasComponent
         }
 
         // Re-aplicar estilos básicos estructurales
+        if (el.tagName === "TABLE" && className) el.className = className;
         if (textAlign) el.style.textAlign = textAlign;
         if (textIndent) el.style.textIndent = textIndent;
         if (marginLeft) el.style.marginLeft = marginLeft;
+        if (padding) el.style.padding = padding;
+        if (paddingTop) el.style.paddingTop = paddingTop;
+        if (paddingBottom) el.style.paddingBottom = paddingBottom;
         if (paddingLeft) el.style.paddingLeft = paddingLeft;
         if (paddingRight) el.style.paddingRight = paddingRight;
         if (fontFamily) el.style.fontFamily = fontFamily;
@@ -2286,6 +2350,11 @@ export class ResueltoCanvasComponent
         if (lineHeight) el.style.lineHeight = lineHeight;
         if (marginTop) el.style.marginTop = marginTop;
         if (marginBottom) el.style.marginBottom = marginBottom;
+        if (width) el.style.width = width;
+        if (border) el.style.border = border;
+        if (borderCollapse) el.style.borderCollapse = borderCollapse;
+        if (verticalAlign) el.style.verticalAlign = verticalAlign;
+        if (whiteSpace) el.style.whiteSpace = whiteSpace;
 
         if (isUnderline || el.tagName === "U")
           el.style.textDecoration = "underline";

@@ -146,6 +146,44 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public analyzingDocument = false;
   public showEliminados = false;
 
+  /* ── Orden de Mérito (Ascenso en modos de Revisión) ──── */
+  public hasUnsavedMeritOrder = false;
+  public savingMeritOrder = false;
+  public dragCaseIndex: number | null = null;
+  public dragOverCaseIndex: number | null = null;
+
+  public get isAscensoDoc(): boolean {
+    const asunto = (this.activeDoc?.asunto || this.activeDoc?.tipo || "")
+      .toString()
+      .toUpperCase();
+    return asunto.includes("ASCENSO");
+  }
+
+  public get isAprobadorMode(): boolean {
+    return this.profile === "Aprobador" || this.isMinistro;
+  }
+
+  public get isMeritEditableProfile(): boolean {
+    return (
+      this.profile === "Edicion" ||
+      this.profile === "Redactor" ||
+      this.profile === "Revision" ||
+      this.profile === "Jefe" ||
+      this.profile === "Secretaria" ||
+      this.profile === "Direccion" ||
+      this.isAprobadorMode
+    );
+  }
+
+  public get canOrderMerit(): boolean {
+    return (
+      this.useCanvas &&
+      this.isAscensoDoc &&
+      this.isMeritEditableProfile &&
+      this.validCases.length > 1
+    );
+  }
+
   public get validCases() {
     if (!this.activeDoc) return [];
     const docs =
@@ -365,6 +403,25 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     if (this.activeDoc && this.activeDoc._headerHtml) {
       return this.activeDoc._headerHtml;
     }
+
+    if (this.isAscensoDoc) {
+      const cases = this.activeDoc?.documentos || [];
+      if (cases.length === 1) {
+        const persona = cases[0];
+        const nombreCompleto = (
+          persona.nombres_apellidos ||
+          `${persona.nombres || ""} ${persona.apellidos || ""}`
+        )
+          .trim()
+          .toUpperCase();
+        const cedulaFormateada = String(persona.cedula || "")
+          .replace(/\D/g, "")
+          .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> ASCENDER al Grado de en la categoria con antigüedad del, al, de la <strong>${nombreCompleto}</strong>, C.I. N° ${cedulaFormateada}</p>`;
+      }
+      return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> ASCENDER al Grado de en la categoria con antigüedad del, a los, que se indican a continuacion:</p>`;
+    }
+
     const superiorUnit = "ÚNICO:";
     const asunto =
       this.activeDoc?.asunto || "Efectuar los siguientes nombramientos:";
@@ -392,17 +449,21 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     // --- HOJA ÚNICA CONTINUA ---
     let headerHtml =
       this.activeDoc._headerHtml || this.generateHeaderHtml(true);
-    let formattedCases = cases.map((persona: any) => {
-      const cedulaFormateada = String(persona.cedula || "").replace(
-        /\B(?=(\d{3})+(?!\d))/g,
-        ".",
-      );
-      return `<p style="text-indent: 0; margin-left: 40px; margin-top: 0; margin-bottom: 6pt;">- ${persona.grado || "Ciudadano(a)"} <strong>${(persona.nombres_apellidos || persona.nombres + " " + persona.apellidos).toUpperCase()}</strong>, C.I. N° <strong>${cedulaFormateada}</strong></p>`;
-    });
 
     let casesHtml = this.activeDoc["_pageCasesHtml_0"];
     if (casesHtml === undefined || casesHtml === null) {
-      casesHtml = formattedCases.join("\n");
+      if (this.isAscensoDoc) {
+        casesHtml = cases.length > 1 ? this.buildAscensoTableHtml(cases) : "";
+      } else {
+        const formattedCases = cases.map((persona: any) => {
+          const cedulaFormateada = String(persona.cedula || "").replace(
+            /\B(?=(\d{3})+(?!\d))/g,
+            ".",
+          );
+          return `<p style="text-indent: 0; margin-left: 40px; margin-top: 0; margin-bottom: 6pt;">- ${persona.grado || "Ciudadano(a)"} <strong>${(persona.nombres_apellidos || persona.nombres + " " + persona.apellidos).toUpperCase()}</strong>, C.I. N° <strong>${cedulaFormateada}</strong></p>`;
+        });
+        casesHtml = formattedCases.join("\n");
+      }
     } else {
       // Si el html guardado contiene el encabezado anterior de forma redundante,
       // lo limpiamos para evitar duplicación, ya que ahora unico_parrafo se renderiza por separado.
@@ -433,7 +494,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     const isAdmin = this.jwtData?.userCargo?.toUpperCase() === "ADMINISTRADOR";
     const rawDateStr = isAdmin
       ? this.activeDoc.documentos?.[0]?.fecha_resolucion ||
-        this.activeDoc.fecha_resolucion
+      this.activeDoc.fecha_resolucion
       : this.activeDoc.fecha_resolucion;
     let formattedDate = "";
     if (rawDateStr && rawDateStr.includes("-")) {
@@ -1167,8 +1228,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     }
   }
 
-  public saveDocumentState() {
-    if (!this.activeDoc) return;
+  public saveDocumentState(silent: boolean = false): Promise<boolean> {
+    if (!this.activeDoc) return Promise.resolve(false);
 
     // Asegurarnos de que tenemos los datos más recientes SIN destruir el estado actual del canvas
     this.syncFromCanvas();
@@ -1229,33 +1290,42 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       upsert: true,
     };
 
-    this.apiService.ExecColeccion(cl).subscribe(
-      (res: any) => {
-        console.log("Estado de resolución guardado con éxito", res);
-        this.hasSavedState = true;
+    return new Promise((resolve) => {
+      this.apiService.ExecColeccion(cl).subscribe(
+        (res: any) => {
+          console.log("Estado de resolución guardado con éxito", res);
+          this.hasSavedState = true;
+          this.hasUnsavedMeritOrder = false;
 
-        // Re-analizar el documento por si hubo ediciones manuales en el texto
-        this.analyzeDocument(this.activeDoc);
+          // Re-analizar el documento por si hubo ediciones manuales en el texto
+          this.analyzeDocument(this.activeDoc);
 
-        Swal.fire({
-          title: "¡Guardado!",
-          text: "El estado del documento se ha guardado exitosamente.",
-          icon: "success",
-          confirmButtonColor: "#2dce89",
-          confirmButtonText: "Aceptar",
-        });
-      },
-      (err: any) => {
-        console.error("Error al guardar estado de resolución", err);
-        Swal.fire({
-          title: "Error",
-          text: "Ocurrió un error al intentar guardar el estado del documento.",
-          icon: "error",
-          confirmButtonColor: "#f5365c",
-          confirmButtonText: "Aceptar",
-        });
-      },
-    );
+          if (!silent) {
+            Swal.fire({
+              title: "¡Guardado!",
+              text: "El estado del documento se ha guardado exitosamente.",
+              icon: "success",
+              confirmButtonColor: "#2dce89",
+              confirmButtonText: "Aceptar",
+            });
+          }
+          resolve(true);
+        },
+        (err: any) => {
+          console.error("Error al guardar estado de resolución", err);
+          if (!silent) {
+            Swal.fire({
+              title: "Error",
+              text: "Ocurrió un error al intentar guardar el estado del documento.",
+              icon: "error",
+              confirmButtonColor: "#f5365c",
+              confirmButtonText: "Aceptar",
+            });
+          }
+          resolve(false);
+        },
+      );
+    });
   }
 
   public onResolutionChange(value: string) {
@@ -1312,7 +1382,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           return;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     this.activeDoc.fecha_resolucion = dateStr
       ? dateStr.toString().replace(/\s+/g, "")
       : dateStr;
@@ -1620,6 +1690,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.actionExecuting = true;
     this.executingType = "sendToReview";
+    if (this.hasUnsavedMeritOrder && this.canOrderMerit) {
+      await this.saveDocumentState(true);
+    }
     await this.actualizarEstatusFirma("990");
     this.sendToReview.emit({
       doc: this.activeDoc,
@@ -1647,6 +1720,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.actionExecuting = true;
     this.executingType = "sendToBoss";
+    if (this.hasUnsavedMeritOrder && this.canOrderMerit) {
+      await this.saveDocumentState(true);
+    }
     await this.actualizarEstatusFirma("991");
     this.sendToBoss.emit({
       doc: this.activeDoc,
@@ -1674,6 +1750,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.actionExecuting = true;
     this.executingType = "sendToSecretariat";
+    if (this.hasUnsavedMeritOrder && this.canOrderMerit) {
+      await this.saveDocumentState(true);
+    }
     await this.actualizarEstatusFirma("930");
     this.sendToSecretariat.emit({
       doc: this.activeDoc,
@@ -1701,6 +1780,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.actionExecuting = true;
     this.executingType = "sendToDirection";
+    if (this.hasUnsavedMeritOrder && this.canOrderMerit) {
+      await this.saveDocumentState(true);
+    }
     await this.actualizarEstatusFirma("340");
     this.sendToDirection.emit({
       doc: this.activeDoc,
@@ -1728,6 +1810,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.actionExecuting = true;
     this.executingType = "sendToMinister";
+    if (this.hasUnsavedMeritOrder && this.canOrderMerit) {
+      await this.saveDocumentState(true);
+    }
     await this.actualizarEstatusFirma("880");
     this.sendToMinister.emit({
       doc: this.activeDoc,
@@ -1985,6 +2070,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       }
 
       this.hasSavedState = false;
+      this.hasUnsavedMeritOrder = false;
       const idUser =
         this.jwtData?.userId || sessionStorage.getItem("id") || "Desconocido";
       const numero_carpeta = doc.numero_carpeta || "000000";
@@ -2034,6 +2120,57 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           if (pgTemplate.task.comentarios) {
             doc.comentarios = pgTemplate.task.comentarios;
           }
+          // Restaurar orden de mérito si fue guardado en documentos_originales (solo si hay más de 1 militar)
+          if (
+            this.isAscensoDoc &&
+            Array.isArray(pgTemplate.task.documentos_originales) &&
+            Array.isArray(doc.documentos) &&
+            doc.documentos.length > 1
+          ) {
+            const orderMap = new Map<string, number>();
+            const pinMap = new Map<string, boolean>();
+            pgTemplate.task.documentos_originales.forEach(
+              (orig: any, idx: number) => {
+                const ced = this.normalizeCedula(
+                  orig.cedula || orig.persona?.cedula || "",
+                );
+                const ord =
+                  orig.orden != null && Number(orig.orden) > 0
+                    ? Number(orig.orden)
+                    : idx + 1;
+                if (ced && !isNaN(ord)) {
+                  orderMap.set(ced, ord);
+                }
+                if (ced && orig.fijado) {
+                  pinMap.set(ced, true);
+                }
+              },
+            );
+            if (orderMap.size > 0 || pinMap.size > 0) {
+              doc.documentos.forEach((d: any) => {
+                const ced = this.normalizeCedula(
+                  d.cedula || d.persona?.cedula || "",
+                );
+                if (ced && orderMap.has(ced)) {
+                  d.orden = orderMap.get(ced);
+                }
+                if (ced && pinMap.has(ced)) {
+                  d.fijado = true;
+                }
+              });
+              doc.documentos.sort((a: any, b: any) => {
+                const oa =
+                  a.orden != null && Number(a.orden) > 0
+                    ? Number(a.orden)
+                    : Number.MAX_SAFE_INTEGER;
+                const ob =
+                  b.orden != null && Number(b.orden) > 0
+                    ? Number(b.orden)
+                    : Number.MAX_SAFE_INTEGER;
+                return oa - ob;
+              });
+            }
+          }
         }
 
         // Asociar número de resolución de PG si existe
@@ -2048,6 +2185,53 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         const resFecha = pgTemplate.task.fecha_resolucion;
         if (resFecha) {
           doc.fecha_resolucion = resFecha.toString().replace(/\s+/g, "");
+        }
+      }
+
+      // Ordenar por defecto por año de promoción (fecha de ingreso/graduación) descendente en Ascenso (>1 caso)
+      if (
+        this.isAscensoDoc &&
+        Array.isArray(doc.documentos) &&
+        doc.documentos.length > 1
+      ) {
+        const beforeOrder = doc.documentos
+          .map((d: any) => this.normalizeCedula(d.cedula || d.persona?.cedula || ""))
+          .join(",");
+
+        doc.documentos.sort((a: any, b: any) => {
+          const yearA = this.getPromocionYear(a);
+          const yearB = this.getPromocionYear(b);
+          if (yearA !== null && yearB !== null && yearA !== yearB) {
+            return yearB - yearA;
+          }
+          const oa =
+            a.orden != null && Number(a.orden) > 0
+              ? Number(a.orden)
+              : Number.MAX_SAFE_INTEGER;
+          const ob =
+            b.orden != null && Number(b.orden) > 0
+              ? Number(b.orden)
+              : Number.MAX_SAFE_INTEGER;
+          return oa - ob;
+        });
+
+        doc.documentos.forEach((d: any, idx: number) => {
+          d.orden = idx + 1;
+        });
+
+        const afterOrder = doc.documentos
+          .map((d: any) => this.normalizeCedula(d.cedula || d.persona?.cedula || ""))
+          .join(",");
+
+        if (
+          beforeOrder !== afterOrder &&
+          doc["_pageCasesHtml_0"] &&
+          doc["_pageCasesHtml_0"].includes("<table")
+        ) {
+          doc["_pageCasesHtml_0"] = this.reorderCasesHtmlByMerit(
+            doc["_pageCasesHtml_0"],
+            doc.documentos,
+          );
         }
       }
 
@@ -2141,7 +2325,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.blobs.forEach((u) => {
       try {
         URL.revokeObjectURL(u);
-      } catch (_) {}
+      } catch (_) { }
     });
     this.blobs = [];
   }
@@ -2874,5 +3058,583 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     });
 
     doc.mergedDocumentos = mergedDocs;
+  }
+
+  /* ── Ordenamiento de Mérito (Ascenso - Revisión) ──────── */
+
+  private normalizeCedula(ced: any): string {
+    return (ced || "").toString().replace(/\D/g, "").trim();
+  }
+
+  public getPromocionYear(caso: any): number | null {
+    if (!caso) return null;
+    const raw =
+      caso.fecha_ingreso ??
+      caso.f_ingreso ??
+      caso.fingreso ??
+      caso.fecha_graduacion ??
+      caso.f_graduacion ??
+      caso.fgraduacion ??
+      caso.anio_promocion ??
+      caso.promocion ??
+      caso.fecha_promocion ??
+      caso.f_promocion ??
+      caso.persona?.fecha_ingreso ??
+      caso.persona?.f_ingreso ??
+      caso.persona?.fingreso ??
+      caso.persona?.fecha_graduacion ??
+      caso.persona?.f_graduacion ??
+      caso.persona?.fgraduacion ??
+      caso.persona?.anio_promocion ??
+      caso.persona?.promocion ??
+      caso.persona?.fecha_promocion ??
+      caso.persona?.f_promocion;
+    if (raw === undefined || raw === null || raw === "") return null;
+    const match = String(raw).match(/(\d{4})/);
+    if (!match) return null;
+    const year = parseInt(match[1], 10);
+    if (isNaN(year) || year < 1950 || year > 2100) return null;
+    return year;
+  }
+
+  private validateMeritOrderByPromocion(list: any[]): {
+    valid: boolean;
+    reason?: string;
+  } {
+    for (let i = 0; i < list.length; i++) {
+      const yearI = this.getPromocionYear(list[i]);
+      if (yearI === null) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const yearJ = this.getPromocionYear(list[j]);
+        if (yearJ === null) continue;
+        if (yearI < yearJ) {
+          return {
+            valid: false,
+            reason: `Un militar de la promoción ${yearI} no puede ubicarse por encima de uno de la promoción ${yearJ}.`,
+          };
+        }
+      }
+    }
+    return { valid: true };
+  }
+
+  public get pinnedCasesCount(): number {
+    return this.validCases.filter((c: any) => !!c.fijado).length;
+  }
+
+  private getCasoDisplayName(caso: any): string {
+    return (
+      caso?.nombres_apellidos ||
+      `${caso?.nombres || ""} ${caso?.apellidos || ""}`
+    )
+      .trim()
+      .toUpperCase();
+  }
+
+  private syncPinnedFlagsToActiveDoc(): void {
+    if (!this.activeDoc || !Array.isArray(this.activeDoc.documentos)) return;
+    const pinMap = new Map<string, boolean>();
+    this.validCases.forEach((c: any) => {
+      const ced = this.normalizeCedula(c.cedula || c.persona?.cedula || "");
+      if (ced) {
+        pinMap.set(ced, !!c.fijado);
+      }
+    });
+    this.activeDoc.documentos.forEach((d: any) => {
+      const ced = this.normalizeCedula(d.cedula || d.persona?.cedula || "");
+      if (ced && pinMap.has(ced)) {
+        d.fijado = pinMap.get(ced);
+      }
+    });
+  }
+
+  public togglePinCase(index: number): void {
+    if (!this.canOrderMerit) return;
+    const list = this.validCases;
+    if (index < 0 || index >= list.length) return;
+    const caso = list[index];
+    caso.fijado = !caso.fijado;
+    this.syncPinnedFlagsToActiveDoc();
+    this.hasUnsavedMeritOrder = true;
+    this.cdr.detectChanges();
+  }
+
+  public unpinAllCases(): void {
+    if (!this.canOrderMerit || this.pinnedCasesCount === 0) return;
+    this.validCases.forEach((c: any) => {
+      c.fijado = false;
+    });
+    this.syncPinnedFlagsToActiveDoc();
+    this.hasUnsavedMeritOrder = true;
+    this.cdr.detectChanges();
+  }
+
+  /**
+   * Reordena moviendo un elemento no fijado desde `fromIndex` hasta `toIndex`
+   * manteniendo intactas todas las posiciones fijadas (los demás fluyen alrededor).
+   */
+  private reorderWithPinnedPositions(
+    list: any[],
+    fromIndex: number,
+    toIndex: number,
+  ): {
+    list: any[] | null;
+    blockedByPin?: { position: number; name: string };
+  } {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      fromIndex >= list.length ||
+      toIndex < 0 ||
+      toIndex >= list.length
+    ) {
+      return { list: null };
+    }
+    if (list[fromIndex]?.fijado) {
+      return { list: null };
+    }
+    if (list[toIndex]?.fijado) {
+      return {
+        list: null,
+        blockedByPin: {
+          position: toIndex + 1,
+          name: this.getCasoDisplayName(list[toIndex]),
+        },
+      };
+    }
+
+    const unpinnedItems: any[] = [];
+    const unpinnedSlots: number[] = [];
+    for (let i = 0; i < list.length; i++) {
+      if (!list[i]?.fijado) {
+        unpinnedItems.push(list[i]);
+        unpinnedSlots.push(i);
+      }
+    }
+
+    const fromUnpinnedIdx = unpinnedSlots.indexOf(fromIndex);
+    const toUnpinnedIdx = unpinnedSlots.indexOf(toIndex);
+    if (fromUnpinnedIdx === -1 || toUnpinnedIdx === -1) {
+      return { list: null };
+    }
+
+    const [moved] = unpinnedItems.splice(fromUnpinnedIdx, 1);
+    unpinnedItems.splice(toUnpinnedIdx, 0, moved);
+
+    const result = [...list];
+    for (let k = 0; k < unpinnedSlots.length; k++) {
+      result[unpinnedSlots[k]] = unpinnedItems[k];
+    }
+    return { list: result };
+  }
+
+  private findNextUnpinnedIndex(
+    list: any[],
+    fromIndex: number,
+    delta: number,
+  ): number {
+    let idx = fromIndex + delta;
+    while (idx >= 0 && idx < list.length && list[idx]?.fijado) {
+      idx += delta;
+    }
+    return idx >= 0 && idx < list.length ? idx : -1;
+  }
+
+  private showPinnedPositionWarning(position: number, name: string): void {
+    const label = name ? `<strong>${name}</strong>` : "ese militar";
+    if (this.isAprobadorMode) {
+      Swal.fire({
+        title: "Posición Fijada",
+        html: `
+          <div style="text-align: left; font-size: 0.95rem; line-height: 1.5; color: #e2e8f0;">
+            <p style="margin-bottom: 10px;">La posición <strong>#${position}</strong> está fijada para ${label}.</p>
+            <div style="padding: 10px 12px; border-radius: 8px; background: rgba(245, 185, 66, 0.14); border-left: 3px solid #f5b942; color: #fde68a; font-size: 0.88rem;">
+              <i class="fas fa-thumbtack" style="margin-right: 6px;"></i>
+              Desfije esa posición primero o elija un puesto libre para reubicar.
+            </div>
+          </div>
+        `,
+        icon: "info",
+        background: "#0f172a",
+        color: "#f8fafc",
+        confirmButtonColor: "#f5b942",
+        confirmButtonText:
+          '<span style="color:#0f172a;font-weight:700;">Entendido</span>',
+      });
+      return;
+    }
+
+    Swal.fire({
+      title: "Posición fijada",
+      text: `La posición #${position} está fijada. Desfíjela primero o seleccione otra posición disponible.`,
+      icon: "info",
+      confirmButtonColor: "#3085d6",
+      confirmButtonText: "Entendido",
+    });
+  }
+
+  public canMoveCase(index: number, delta: number): boolean {
+    const list = this.validCases;
+    if (index < 0 || index >= list.length || list[index]?.fijado) return false;
+    const targetIndex = this.findNextUnpinnedIndex(list, index, delta);
+    if (targetIndex === -1) return false;
+    const { list: reordered } = this.reorderWithPinnedPositions(
+      list,
+      index,
+      targetIndex,
+    );
+    if (!reordered) return false;
+    return this.validateMeritOrderByPromocion(reordered).valid;
+  }
+
+  private showPromocionOrderWarning(reason: string): void {
+    if (this.isAprobadorMode) {
+      Swal.fire({
+        title: "Movimiento Restringido por Promoción",
+        html: `
+          <div style="text-align: left; font-size: 0.95rem; line-height: 1.5; color: #e2e8f0;">
+            <p style="margin-bottom: 10px;">${reason}</p>
+            <div style="padding: 10px 12px; border-radius: 8px; background: rgba(245, 185, 66, 0.14); border-left: 3px solid #f5b942; color: #fde68a; font-size: 0.88rem;">
+              <i class="fas fa-info-circle" style="margin-right: 6px;"></i>
+              Solo puede intercambiar posiciones entre militares de la <strong>misma promoción</strong>.
+            </div>
+          </div>
+        `,
+        icon: "warning",
+        background: "#0f172a",
+        color: "#f8fafc",
+        confirmButtonColor: "#f5b942",
+        confirmButtonText: '<span style="color:#0f172a;font-weight:700;">Entendido</span>',
+      });
+      return;
+    }
+
+    Swal.fire({
+      title: "Orden de mérito no permitido",
+      text: reason,
+      icon: "warning",
+      confirmButtonColor: "#3085d6",
+      confirmButtonText: "Entendido",
+    });
+  }
+
+  public onCaseDragStart(event: DragEvent, index: number): void {
+    if (!this.canOrderMerit || this.validCases[index]?.fijado) return;
+    this.dragCaseIndex = index;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(index));
+    }
+  }
+
+  public onCaseDragOver(event: DragEvent, index: number): void {
+    if (!this.canOrderMerit || this.dragCaseIndex === null) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = this.validCases[index]?.fijado
+        ? "none"
+        : "move";
+    }
+    this.dragOverCaseIndex = this.validCases[index]?.fijado ? null : index;
+  }
+
+  public onCaseDragLeave(index: number): void {
+    if (this.dragOverCaseIndex === index) {
+      this.dragOverCaseIndex = null;
+    }
+  }
+
+  public onCaseDrop(event: DragEvent, toIndex: number): void {
+    if (!this.canOrderMerit) return;
+    event.preventDefault();
+    const fromIndex = this.dragCaseIndex;
+    this.dragCaseIndex = null;
+    this.dragOverCaseIndex = null;
+
+    if (fromIndex === null || fromIndex === toIndex) return;
+    const list = [...this.validCases];
+    const { list: reordered, blockedByPin } = this.reorderWithPinnedPositions(
+      list,
+      fromIndex,
+      toIndex,
+    );
+    if (blockedByPin) {
+      this.showPinnedPositionWarning(blockedByPin.position, blockedByPin.name);
+      return;
+    }
+    if (!reordered) return;
+    const check = this.validateMeritOrderByPromocion(reordered);
+    if (!check.valid) {
+      this.showPromocionOrderWarning(check.reason!);
+      return;
+    }
+    this.applyMeritOrder(reordered);
+  }
+
+  public onCaseDragEnd(): void {
+    this.dragCaseIndex = null;
+    this.dragOverCaseIndex = null;
+  }
+
+  public moveCaseOrder(fromIndex: number, delta: number): void {
+    if (!this.canOrderMerit) return;
+    const list = [...this.validCases];
+    if (fromIndex < 0 || fromIndex >= list.length || list[fromIndex]?.fijado) {
+      return;
+    }
+    const toIndex = this.findNextUnpinnedIndex(list, fromIndex, delta);
+    if (toIndex === -1) return;
+    const { list: reordered } = this.reorderWithPinnedPositions(
+      list,
+      fromIndex,
+      toIndex,
+    );
+    if (!reordered) return;
+    const check = this.validateMeritOrderByPromocion(reordered);
+    if (!check.valid) {
+      this.showPromocionOrderWarning(check.reason!);
+      return;
+    }
+    this.applyMeritOrder(reordered);
+  }
+
+  public onCaseOrderInputChange(fromIndex: number, event: Event): void {
+    if (!this.canOrderMerit) return;
+    const input = event.target as HTMLInputElement;
+    const list = [...this.validCases];
+    if (list[fromIndex]?.fijado) {
+      input.value = String(fromIndex + 1);
+      return;
+    }
+    const parsed = parseInt(input.value, 10);
+    if (isNaN(parsed)) {
+      input.value = String(fromIndex + 1);
+      return;
+    }
+    const clamped = Math.max(1, Math.min(list.length, parsed));
+    const toIndex = clamped - 1;
+    if (toIndex === fromIndex) {
+      input.value = String(clamped);
+      return;
+    }
+    const { list: reordered, blockedByPin } = this.reorderWithPinnedPositions(
+      list,
+      fromIndex,
+      toIndex,
+    );
+    if (blockedByPin) {
+      input.value = String(fromIndex + 1);
+      this.showPinnedPositionWarning(blockedByPin.position, blockedByPin.name);
+      return;
+    }
+    if (!reordered) {
+      input.value = String(fromIndex + 1);
+      return;
+    }
+    const check = this.validateMeritOrderByPromocion(reordered);
+    if (!check.valid) {
+      input.value = String(fromIndex + 1);
+      this.showPromocionOrderWarning(check.reason!);
+      return;
+    }
+    input.value = String(clamped);
+    this.applyMeritOrder(reordered);
+  }
+
+  public async saveMeritOrder(): Promise<void> {
+    if (!this.canOrderMerit || this.savingMeritOrder) return;
+    this.savingMeritOrder = true;
+    this.cdr.detectChanges();
+    await this.saveDocumentState(false);
+    this.savingMeritOrder = false;
+    this.cdr.detectChanges();
+  }
+
+  private applyMeritOrder(reorderedValid: any[]): void {
+    if (!this.activeDoc) return;
+
+    // 1. Asignar orden 1..N a cada militar válido
+    reorderedValid.forEach((caso, idx) => {
+      caso.orden = idx + 1;
+    });
+
+    // 2. Actualizar mergedDocumentos manteniendo eliminados al final
+    const eliminados = this.eliminadoCases;
+    this.activeDoc.mergedDocumentos = [...reorderedValid, ...eliminados];
+
+    // 3. Reordenar activeDoc.documentos en sincronía
+    if (Array.isArray(this.activeDoc.documentos)) {
+      const orderIndexMap = new Map<string, number>();
+      reorderedValid.forEach((c, idx) => {
+        const ced = this.normalizeCedula(c.cedula || c.persona?.cedula || "");
+        if (ced) {
+          orderIndexMap.set(ced, idx);
+        }
+      });
+
+      this.activeDoc.documentos.forEach((d: any) => {
+        const ced = this.normalizeCedula(d.cedula || d.persona?.cedula || "");
+        if (ced && orderIndexMap.has(ced)) {
+          d.orden = (orderIndexMap.get(ced) as number) + 1;
+        }
+      });
+
+      this.activeDoc.documentos.sort((a: any, b: any) => {
+        const cedA = this.normalizeCedula(a.cedula || a.persona?.cedula || "");
+        const cedB = this.normalizeCedula(b.cedula || b.persona?.cedula || "");
+        const idxA = orderIndexMap.has(cedA)
+          ? (orderIndexMap.get(cedA) as number)
+          : Number.MAX_SAFE_INTEGER;
+        const idxB = orderIndexMap.has(cedB)
+          ? (orderIndexMap.get(cedB) as number)
+          : Number.MAX_SAFE_INTEGER;
+        return idxA - idxB;
+      });
+    }
+
+    // 4. Sincronizar directamente el HTML del lienzo con el nuevo orden de todos los militares
+    this.syncFromCanvas();
+    const currentHtml = this.activeDoc["_pageCasesHtml_0"];
+    if (currentHtml && currentHtml.trim().length > 0) {
+      this.activeDoc["_pageCasesHtml_0"] = this.reorderCasesHtmlByMerit(
+        currentHtml,
+        reorderedValid,
+      );
+    }
+
+    this.hasUnsavedMeritOrder = true;
+    this.updateCanvasData();
+    this.cdr.detectChanges();
+  }
+
+  private formatCedulaConPuntoFinal(cedula: any): string {
+    const clean = String(cedula || "").replace(/\D/g, "");
+    if (!clean) return "";
+    return clean.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ".";
+  }
+
+  private buildAscensoTableHtml(cases: any[]): string {
+    if (!Array.isArray(cases) || cases.length <= 1) return "";
+    const rows = cases
+      .map((persona: any, idx: number) => {
+        const rawOrden = Number(persona.orden ?? persona.orden_merito);
+        const ordenNum =
+          !isNaN(rawOrden) && rawOrden > 0 ? rawOrden : idx + 1;
+        const nombreCompleto = (
+          persona.nombres_apellidos ||
+          `${persona.nombres || ""} ${persona.apellidos || ""}`
+        )
+          .trim()
+          .toUpperCase();
+        const cedulaFormateada = this.formatCedulaConPuntoFinal(persona.cedula);
+        return `<tr>
+          <td style="border: none; width: 1%; white-space: nowrap; padding: 2pt 0.3in 2pt 0; vertical-align: top; text-align: left;">${ordenNum}.</td>
+          <td style="border: none; padding: 2pt 12pt 2pt 0; vertical-align: top; text-align: left;">${nombreCompleto}</td>
+          <td style="border: none; width: 1%; white-space: nowrap; padding: 2pt 0; vertical-align: top; text-align: right;">${cedulaFormateada}</td>
+        </tr>`;
+      })
+      .join("\n");
+
+    return `<table class="ascenso-merit-table" style="width: 100%; border-collapse: collapse; border: none; line-height: 1.5; margin-top: 6pt; margin-bottom: 6pt;">
+      <tbody>
+        ${rows}
+      </tbody>
+    </table>`;
+  }
+
+  private reorderCasesHtmlByMerit(html: string, orderedCases: any[]): string {
+    try {
+      const parser = new DOMParser();
+      const parsed = parser.parseFromString(
+        `<div id="tpv-merit-root">${html}</div>`,
+        "text/html",
+      );
+      const root = parsed.getElementById("tpv-merit-root");
+      if (!root) return html;
+
+      const orderRank = new Map<string, number>();
+      orderedCases.forEach((c, idx) => {
+        const ced = this.normalizeCedula(c.cedula || c.persona?.cedula || "");
+        if (ced) {
+          orderRank.set(ced, idx);
+        }
+      });
+
+      // Caso A: Tabla de Ascenso (filas <tr> dentro de <table>)
+      const tableRows = Array.from(root.querySelectorAll("table tr")) as HTMLTableRowElement[];
+      if (tableRows.length > 0) {
+        const matchedRows: Array<{ rank: number; row: HTMLTableRowElement; parent: HTMLElement }> = [];
+        tableRows.forEach((row) => {
+          const text = row.textContent || "";
+          const digitTokens = text.match(/\d[\d\.]{4,}/g) || [];
+          let matchedRank: number | null = null;
+          for (const token of digitTokens) {
+            const clean = token.replace(/\D/g, "");
+            if (orderRank.has(clean)) {
+              matchedRank = orderRank.get(clean) as number;
+              break;
+            }
+          }
+          if (matchedRank !== null && row.parentElement) {
+            matchedRows.push({ rank: matchedRank, row, parent: row.parentElement });
+          }
+        });
+
+        if (matchedRows.length > 1) {
+          matchedRows.sort((a, b) => a.rank - b.rank);
+          const parentContainer = matchedRows[0].parent;
+          matchedRows.forEach((item, i) => {
+            const firstCell = item.row.querySelector("td, th");
+            if (firstCell) {
+              firstCell.textContent = `${i + 1}.`;
+            }
+            parentContainer.appendChild(item.row);
+          });
+          return root.innerHTML;
+        }
+      }
+
+      // Caso B: Párrafos tradicionales
+      const children = Array.from(root.children) as HTMLElement[];
+      if (children.length === 0) return html;
+
+      const slots: number[] = [];
+      const matchedElements: Array<{ rank: number; el: HTMLElement }> = [];
+
+      children.forEach((el, idx) => {
+        const text = el.textContent || "";
+        const digitTokens = text.match(/\d[\d\.]{4,}/g) || [];
+        let matchedRank: number | null = null;
+
+        for (const token of digitTokens) {
+          const clean = token.replace(/\D/g, "");
+          if (orderRank.has(clean)) {
+            matchedRank = orderRank.get(clean) as number;
+            break;
+          }
+        }
+
+        if (matchedRank !== null) {
+          slots.push(idx);
+          matchedElements.push({ rank: matchedRank, el });
+        }
+      });
+
+      if (matchedElements.length <= 1) return html;
+
+      matchedElements.sort((a, b) => a.rank - b.rank);
+
+      const reorderedChildren = [...children];
+      slots.forEach((slotIdx, i) => {
+        reorderedChildren[slotIdx] = matchedElements[i].el;
+      });
+
+      root.innerHTML = "";
+      reorderedChildren.forEach((el) => root.appendChild(el));
+      return root.innerHTML;
+    } catch (e) {
+      console.error("Error reordenando HTML por orden de mérito:", e);
+      return html;
+    }
   }
 }

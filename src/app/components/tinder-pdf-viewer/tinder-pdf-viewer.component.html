@@ -186,13 +186,110 @@
             <i class="fas fa-satellite-dish fa-spin" style="margin-right: 8px;"></i> Escaneando contenido y validando casos...
           </div>
 
+          <!-- Barra de Orden de Mérito (Ascenso) -->
+          <div class="tpv-merit-toolbar"
+               [class.aprobador-ipad-mode]="isAprobadorMode"
+               [class.has-pending-changes]="hasUnsavedMeritOrder"
+               *ngIf="!analyzingDocument && canOrderMerit && validCases.length > 0">
+            <div class="tpv-merit-header-row">
+              <div class="tpv-merit-info">
+                <i class="fas" [ngClass]="isAprobadorMode ? 'fa-award' : 'fa-sort-numeric-down'"></i>
+                <span>Orden de Mérito ({{ validCases.length }})</span>
+              </div>
+              <div class="tpv-merit-badges" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <button type="button"
+                        class="tpv-merit-unpin-all-btn"
+                        *ngIf="pinnedCasesCount > 0"
+                        (click)="unpinAllCases()"
+                        title="Desfijar todas las posiciones bloqueadas">
+                  <i class="fas fa-thumbtack"></i>
+                  <span>Desfijar ({{ pinnedCasesCount }})</span>
+                </button>
+                <span class="tpv-merit-pending-badge" *ngIf="isAprobadorMode && hasUnsavedMeritOrder">
+                  <i class="fas fa-circle"></i> Sin guardar
+                </span>
+              </div>
+            </div>
+            <div class="tpv-merit-hint" *ngIf="isAprobadorMode">
+              Toque <strong>↑ ↓</strong>, el número o <strong>Fijar</strong> para bloquear una posición. Solo editable dentro de la misma promoción.
+            </div>
+            <button type="button"
+                    class="tpv-merit-save-btn"
+                    *ngIf="hasUnsavedMeritOrder"
+                    [disabled]="savingMeritOrder"
+                    (click)="saveMeritOrder()"
+                    title="Guardar nuevo orden de mérito en el resuelto">
+              <i class="fas" [ngClass]="savingMeritOrder ? 'fa-spinner fa-spin' : 'fa-check-circle'"></i>
+              <span>{{ savingMeritOrder ? 'Guardando...' : (isAprobadorMode ? 'Guardar Orden de Mérito' : 'Guardar Orden') }}</span>
+            </button>
+          </div>
+
           <!-- Si hay casos (agrupados o nuevos extraídos) -->
           <ng-container *ngIf="!analyzingDocument && (validCases.length > 0 || eliminadoCases.length > 0)">
-            <div class="explorador-list" *ngIf="validCases.length > 0">
+            <div class="explorador-list" [class.aprobador-ipad-list]="isAprobadorMode" *ngIf="validCases.length > 0">
               <div class="explorador-item clickable" 
-                   *ngFor="let caso of validCases"
+                   *ngFor="let caso of validCases; let i = index"
                    [ngClass]="'estado-' + (caso.estadoSincronizacion || 'default')"
+                   [class.aprobador-ipad-card]="isAprobadorMode"
+                   [class.is-pinned]="canOrderMerit && !!caso.fijado"
+                   [class.merit-draggable]="canOrderMerit && !isAprobadorMode && !caso.fijado"
+                   [class.is-dragging]="canOrderMerit && !isAprobadorMode && dragCaseIndex === i"
+                   [class.drag-over]="canOrderMerit && !isAprobadorMode && dragOverCaseIndex === i && dragCaseIndex !== i"
+                   [attr.draggable]="(canOrderMerit && !isAprobadorMode && !caso.fijado) ? 'true' : null"
+                   (dragstart)="onCaseDragStart($event, i)"
+                   (dragover)="onCaseDragOver($event, i)"
+                   (dragleave)="onCaseDragLeave(i)"
+                   (drop)="onCaseDrop($event, i)"
+                   (dragend)="onCaseDragEnd()"
                    (click)="obtenerWFD(caso)">
+                <!-- Controles de Orden de Mérito -->
+                <div class="ei-merit-controls"
+                     [class.aprobador-ipad-controls]="isAprobadorMode"
+                     *ngIf="canOrderMerit"
+                     (click)="$event.stopPropagation()">
+                  <span class="ei-drag-handle"
+                        *ngIf="!isAprobadorMode"
+                        [class.is-locked]="!!caso.fijado"
+                        [title]="caso.fijado ? 'Posición fijada' : 'Arrastrar para reordenar'">
+                    <i class="fas" [ngClass]="caso.fijado ? 'fa-lock' : 'fa-grip-vertical'"></i>
+                  </span>
+                  <input type="number"
+                         class="ei-merit-input"
+                         [class.is-pinned]="!!caso.fijado"
+                         [disabled]="!!caso.fijado"
+                         [value]="i + 1"
+                         min="1"
+                         [max]="validCases.length"
+                         (change)="onCaseOrderInputChange(i, $event)"
+                         (keydown.enter)="$any($event.target).blur()"
+                         [title]="caso.fijado ? 'Posición fijada (desfije para editar)' : 'Posición en orden de mérito'">
+                  <div class="ei-merit-arrows">
+                    <button type="button"
+                            class="ei-merit-btn"
+                            [disabled]="!canMoveCase(i, -1)"
+                            (click)="moveCaseOrder(i, -1)"
+                            title="Subir orden de mérito">
+                      <i class="fas" [ngClass]="isAprobadorMode ? 'fa-arrow-up' : 'fa-chevron-up'"></i>
+                      <span *ngIf="isAprobadorMode">Subir</span>
+                    </button>
+                    <button type="button"
+                            class="ei-merit-btn"
+                            [disabled]="!canMoveCase(i, 1)"
+                            (click)="moveCaseOrder(i, 1)"
+                            title="Bajar orden de mérito">
+                      <i class="fas" [ngClass]="isAprobadorMode ? 'fa-arrow-down' : 'fa-chevron-down'"></i>
+                      <span *ngIf="isAprobadorMode">Bajar</span>
+                    </button>
+                  </div>
+                  <button type="button"
+                          class="ei-pin-btn"
+                          [class.is-pinned]="!!caso.fijado"
+                          (click)="togglePinCase(i)"
+                          [title]="caso.fijado ? 'Desfijar esta posición' : 'Fijar en esta posición (no se moverá al reordenar otros)'">
+                    <i class="fas fa-thumbtack"></i>
+                    <span *ngIf="isAprobadorMode">{{ caso.fijado ? 'Fijado' : 'Fijar' }}</span>
+                  </button>
+                </div>
                 <div class="ei-avatar d-flex align-items-center justify-content-center" style="position: relative; overflow: hidden; border-radius: 50%; cursor: zoom-in;" (click)="verFotoAmpliada(caso.cedula || ''); $event.stopPropagation()">
                   <img [src]="fotosCasos[caso.cedula || '']" 
                        *ngIf="!loadingFotos[caso.cedula || ''] && fotosCasos[caso.cedula || '']" 
@@ -204,6 +301,13 @@
                   <div class="ei-name">{{ (caso.nombres_apellidos || caso.nombres + ' ' + caso.apellidos) | uppercase }}</div>
                   <div class="ei-details">
                     C.I: {{ caso.cedula }} <span style="margin: 0 4px; opacity: 0.5;">|</span> <span style="color: rgba(255,255,255,0.85);">{{ caso.grado || 'S/G' }}</span>
+                    <ng-container *ngIf="isAscensoDoc">
+                      <span style="margin: 0 4px; opacity: 0.5;">|</span>
+                      <span *ngIf="getPromocionYear(caso) as promoYear; else promDesconocida" style="color: #ffd166; font-weight: 600;">Prom. {{ promoYear }}</span>
+                      <ng-template #promDesconocida>
+                        <span style="color: #94a3b8; font-style: italic;">Prom. Desconocida</span>
+                      </ng-template>
+                    </ng-container>
                   </div>
                   <div class="ei-details" style="font-size: 0.75rem;" *ngIf="caso.cargo && caso.cargo !== caso.grado">
                     {{ caso.cargo }}

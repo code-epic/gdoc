@@ -258,6 +258,21 @@
 
   .cases-list {
     min-height: 20px;
+
+    ::ng-deep table.ascenso-merit-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: none !important;
+      font-family: 'Tahoma', sans-serif;
+      font-size: 13pt;
+      line-height: 1.5;
+
+      tr, td, th {
+        border: none !important;
+        background: transparent;
+        line-height: 1.5;
+      }
+    }
     tab-size: 0.75cm;
     white-space: pre-wrap;
     
