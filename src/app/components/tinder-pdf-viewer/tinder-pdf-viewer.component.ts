@@ -465,26 +465,107 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     return "";
   }
 
-  private resolveGradoActual(caso: any): string {
-    const raw =
-      caso?.grado_actual ||
-      caso?.nombres_grado ||
-      caso?.grado ||
-      caso?.cargo ||
-      caso?.persona?.grado ||
-      "";
+  private expandGradoAbbreviation(raw: string): string {
     if (!raw) return "";
-    const str = String(raw).trim();
+    let str = String(raw).trim();
     if (/^\d+$/.test(str)) {
       const fromSession = this.lookupSessionCatalog(
         "MPPD_CGrado",
         str,
-        ["cod_grado", "codigo", "id"],
-        ["nombres_grado", "nombre_grado", "grado", "nombre"],
+        ["cod_grado", "codigo", "id", "n_codigo"],
+        ["nombres_grado", "nombre_grado", "des_grado", "grado", "nombre"],
       );
-      if (fromSession) return fromSession;
+      if (fromSession) str = fromSession;
     }
-    return str;
+
+    const abbrMap: Record<string, string> = {
+      TTE: "TENIENTE",
+      "1TTE": "PRIMER TENIENTE",
+      "1ER TTE": "PRIMER TENIENTE",
+      "1RO TTE": "PRIMER TENIENTE",
+      "1ER TENIENTE": "PRIMER TENIENTE",
+      "1RO TENIENTE": "PRIMER TENIENTE",
+      PTTE: "PRIMER TENIENTE",
+      SUBTTE: "TENIENTE",
+      STTE: "TENIENTE",
+      CAP: "CAPITÁN",
+      MY: "MAYOR",
+      MAY: "MAYOR",
+      TCNEL: "TENIENTE CORONEL",
+      "TTE CNEL": "TENIENTE CORONEL",
+      "T CNEL": "TENIENTE CORONEL",
+      CNEL: "CORONEL",
+      GB: "GENERAL DE BRIGADA",
+      "G B": "GENERAL DE BRIGADA",
+      "GRAL BGDA": "GENERAL DE BRIGADA",
+      GD: "GENERAL DE DIVISIÓN",
+      "G D": "GENERAL DE DIVISIÓN",
+      "GRAL DIV": "GENERAL DE DIVISIÓN",
+      MG: "MAYOR GENERAL",
+      "M G": "MAYOR GENERAL",
+      GJ: "GENERAL EN JEFE",
+      "G J": "GENERAL EN JEFE",
+      AN: "ALFÉREZ DE NAVÍO",
+      "A N": "ALFÉREZ DE NAVÍO",
+      TF: "TENIENTE DE FRAGATA",
+      "T F": "TENIENTE DE FRAGATA",
+      TN: "TENIENTE DE NAVÍO",
+      "T N": "TENIENTE DE NAVÍO",
+      CC: "CAPITÁN DE CORBETA",
+      "C C": "CAPITÁN DE CORBETA",
+      CF: "CAPITÁN DE FRAGATA",
+      "C F": "CAPITÁN DE FRAGATA",
+      CN: "CAPITÁN DE NAVÍO",
+      "C N": "CAPITÁN DE NAVÍO",
+      CA: "CONTRALMIRANTE",
+      "C A": "CONTRALMIRANTE",
+      VA: "VICEALMIRANTE",
+      "V A": "VICEALMIRANTE",
+      ALM: "ALMIRANTE",
+      AJ: "ALMIRANTE EN JEFE",
+      "A J": "ALMIRANTE EN JEFE",
+      S2: "SARGENTO SEGUNDO",
+      "S 2": "SARGENTO SEGUNDO",
+      SDO: "SARGENTO SEGUNDO",
+      S1: "SARGENTO PRIMERO",
+      "S 1": "SARGENTO PRIMERO",
+      SPRO: "SARGENTO PRIMERO",
+      SM3: "SARGENTO MAYOR DE TERCERA",
+      SM2: "SARGENTO MAYOR DE SEGUNDA",
+      SM1: "SARGENTO MAYOR DE PRIMERA",
+      SA: "SARGENTO AYUDANTE",
+      SS: "SARGENTO SUPERVISOR",
+      C2: "CABO SEGUNDO",
+      C1: "CABO PRIMERO",
+      MT3: "MAESTRE DE TERCERA",
+      MT2: "MAESTRE DE SEGUNDA",
+      MT1: "MAESTRE DE PRIMERA",
+      MM: "MAESTRE MAYOR",
+      MS: "MAESTRE SUPERVISOR",
+    };
+
+    const cleanKey = this.normalizeRankKey(str)
+      .replace(/[./]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return abbrMap[cleanKey] || str;
+  }
+
+  private resolveGradoActual(caso: any): string {
+    const raw =
+      caso?.grado_actual ||
+      caso?.nombres_grado ||
+      caso?.nombre_grado ||
+      caso?.des_grado ||
+      caso?.ngrado ||
+      caso?.grado ||
+      caso?.agrado ||
+      caso?.cod_grado ||
+      caso?.cargo ||
+      caso?.persona?.grado ||
+      "";
+    if (!raw || raw === "S/G") return "";
+    return this.expandGradoAbbreviation(String(raw));
   }
 
   private resolveGradoAscenso(caso: any, gradoActual: string): string {
@@ -497,7 +578,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       this.activeDoc?.grado_ascenso ||
       this.activeDoc?.nuevo_grado;
     if (explicit && String(explicit).trim()) {
-      return String(explicit).trim().toUpperCase();
+      return this.expandGradoAbbreviation(String(explicit)).toUpperCase();
     }
 
     const nextRankMap: Record<string, string> = {
@@ -2398,7 +2479,13 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
             pgTemplate.task.unico_parrafo !== undefined &&
             pgTemplate.task.unico_parrafo !== null
           ) {
-            doc._headerHtml = pgTemplate.task.unico_parrafo;
+            const savedHeader = String(pgTemplate.task.unico_parrafo);
+            const hasEmptyAscensoPlaceholders =
+              this.isAscensoDoc &&
+              /Grado de\s+en la categor[ií]a/i.test(savedHeader);
+            if (!hasEmptyAscensoPlaceholders) {
+              doc._headerHtml = savedHeader;
+            }
           }
           if (
             pgTemplate.task.resuelve !== undefined &&
