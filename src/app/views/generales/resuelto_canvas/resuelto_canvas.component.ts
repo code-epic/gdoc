@@ -219,7 +219,7 @@ export class ResueltoCanvasComponent
             resolucion: 1.15,
             basamento: 1.75,
             resuelve: 1.15,
-            unico: 1.35,
+            unico: 1.75,
             cases: 1.35,
             comuniquese: 1.15,
             footer: 1.15,
@@ -967,7 +967,7 @@ export class ResueltoCanvasComponent
           resolucion: 1.15,
           basamento: 1.75,
           resuelve: 1.15,
-          unico: 1.35,
+          unico: 1.75,
           cases: 1.35,
           comuniquese: 1.15,
           footer: 1.15,
@@ -2042,7 +2042,7 @@ export class ResueltoCanvasComponent
         const unicoP = document.createElement("p");
         unicoP.className = "m-resolucion-unico";
         unicoP.style.textAlign = "justify";
-        unicoP.style.lineHeight = `${lineHeights.unico || 1.35}`;
+        unicoP.style.lineHeight = `${lineHeights.unico || 1.75}`;
         unicoP.style.marginTop = "13pt";
         unicoP.innerHTML = unicoHtml;
         mainEl.appendChild(unicoP);

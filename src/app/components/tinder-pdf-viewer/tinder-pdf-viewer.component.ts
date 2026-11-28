@@ -756,6 +756,61 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     return str.toLowerCase();
   }
 
+  private pluralizeGradoUpper(grado: string): string {
+    if (!grado) return "";
+    const upper = grado.trim().toUpperCase();
+    const key = this.normalizeRankKey(upper);
+    const pluralMap: Record<string, string> = {
+      TENIENTE: "TENIENTES",
+      "PRIMER TENIENTE": "PRIMEROS TENIENTES",
+      CAPITAN: "CAPITANES",
+      MAYOR: "MAYORES",
+      "TENIENTE CORONEL": "TENIENTES CORONELES",
+      CORONEL: "CORONELES",
+      "GENERAL DE BRIGADA": "GENERALES DE BRIGADA",
+      "GENERAL DE DIVISION": "GENERALES DE DIVISIÓN",
+      "MAYOR GENERAL": "MAYORES GENERALES",
+      "GENERAL EN JEFE": "GENERALES EN JEFE",
+      "ALFEREZ DE NAVIO": "ALFÉRECES DE NAVÍO",
+      "TENIENTE DE FRAGATA": "TENIENTES DE FRAGATA",
+      "TENIENTE DE NAVIO": "TENIENTES DE NAVÍO",
+      "CAPITAN DE CORBETA": "CAPITANES DE CORBETA",
+      "CAPITAN DE FRAGATA": "CAPITANES DE FRAGATA",
+      "CAPITAN DE NAVIO": "CAPITANES DE NAVÍO",
+      CONTRALMIRANTE: "CONTRALMIRANTES",
+      VICEALMIRANTE: "VICEALMIRANTES",
+      ALMIRANTE: "ALMIRANTES",
+      "ALMIRANTE EN JEFE": "ALMIRANTES EN JEFE",
+      "SARGENTO SEGUNDO": "SARGENTOS SEGUNDOS",
+      "SARGENTO PRIMERO": "SARGENTOS PRIMEROS",
+      "SARGENTO MAYOR DE TERCERA": "SARGENTOS MAYORES DE TERCERA",
+      "SARGENTO MAYOR DE SEGUNDA": "SARGENTOS MAYORES DE SEGUNDA",
+      "SARGENTO MAYOR DE PRIMERA": "SARGENTOS MAYORES DE PRIMERA",
+      "SARGENTO AYUDANTE": "SARGENTOS AYUDANTES",
+      "SARGENTO SUPERVISOR": "SARGENTOS SUPERVISORES",
+      "CABO SEGUNDO": "CABOS SEGUNDOS",
+      "CABO PRIMERO": "CABOS PRIMEROS",
+      "MAESTRE DE TERCERA": "MAESTRES DE TERCERA",
+      "MAESTRE DE SEGUNDA": "MAESTRES DE SEGUNDA",
+      "MAESTRE DE PRIMERA": "MAESTRES DE PRIMERA",
+      "MAESTRE MAYOR": "MAESTRES MAYORES",
+      "MAESTRE SUPERVISOR": "MAESTRES SUPERVISORES",
+    };
+    if (pluralMap[key]) return pluralMap[key];
+
+    const words = upper.split(/\s+/);
+    const stopIdx = words.findIndex((w) => w === "DE" || w === "DEL" || w === "EN");
+    const limit = stopIdx === -1 ? words.length : stopIdx;
+    return words
+      .map((w, idx) => {
+        if (idx >= limit || w.endsWith("S")) return w;
+        if (w.endsWith("Z")) return w.slice(0, -1) + "CES";
+        if (/[AEIOUÁÉÍÓÚ]$/.test(w)) return w + "S";
+        return w + "ES";
+      })
+      .join(" ");
+  }
+
   generateHeaderHtml(isFirstPage: boolean): string {
     if (!isFirstPage) return "";
     if (this.activeDoc && this.activeDoc._headerHtml) {
@@ -772,7 +827,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       );
       const categoriaUpper = this.resolveCategoria(refPersona);
       const antiguedadLower = this.formatAntiguedadText(refPersona);
-      const gradoActualTitle = this.toTitleCaseSpanish(gradoActualRaw);
+      const gradoActualUpper = gradoActualRaw ? gradoActualRaw.toUpperCase() : "";
+      const gradoActualPluralUpper = this.pluralizeGradoUpper(gradoActualRaw);
       const componenteTitle = this.resolveComponenteFull(refPersona);
 
       const gradoAscensoHtml = gradoAscensoUpper
@@ -784,7 +840,10 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       const antiguedadHtml = antiguedadLower
         ? ` <strong>${antiguedadLower}</strong>`
         : "";
-      const gradoActualHtml = gradoActualTitle ? ` ${gradoActualTitle}` : "";
+      const gradoActualHtml = gradoActualUpper ? ` ${gradoActualUpper}` : "";
+      const gradoActualPluralHtml = gradoActualPluralUpper
+        ? ` ${gradoActualPluralUpper}`
+        : "";
       const componenteHtml = componenteTitle ? ` ${componenteTitle}` : "";
 
       if (cases.length === 1) {
@@ -798,9 +857,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         const cedulaFormateada = String(persona.cedula || "")
           .replace(/\D/g, "")
           .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-        return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> <strong>ASCENDER</strong> al Grado de${gradoAscensoHtml} en la categoría${categoriaHtml}, con antigüedad del${antiguedadHtml}, al${gradoActualHtml} de la${componenteHtml} <strong>${nombreCompleto}</strong>, C.I. N° ${cedulaFormateada}</p>`;
+        return `<p style="margin-top: 13pt; line-height: 1.75;"><u>ÚNICO:</u> <strong>ASCENDER</strong> al Grado de${gradoAscensoHtml} en la categoría${categoriaHtml}, con antigüedad del${antiguedadHtml}, al${gradoActualHtml} de la${componenteHtml} <strong>${nombreCompleto}</strong>, C.I. N° ${cedulaFormateada}</p>`;
       }
-      return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> <strong>ASCENDER</strong> al Grado de${gradoAscensoHtml} en la categoría${categoriaHtml}, con antigüedad del${antiguedadHtml}, a los${gradoActualHtml} de la${componenteHtml}, que se indican a continuación:</p>`;
+      return `<p style="margin-top: 13pt; line-height: 1.75;"><u>ÚNICO:</u> <strong>ASCENDER</strong> al Grado de${gradoAscensoHtml} en la categoría${categoriaHtml}, con antigüedad del${antiguedadHtml}, a los${gradoActualPluralHtml} de la${componenteHtml}, que se indican a continuación:</p>`;
     }
 
     const superiorUnit = "ÚNICO:";
