@@ -305,6 +305,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         this.ResumenEntrada = this.documents[this.currentIndex];
       }
     }
+
+    if (
+      changes.defaultBasamentoLegal &&
+      !changes.defaultBasamentoLegal.firstChange &&
+      this.activeDoc &&
+      !(this.activeDoc.basamentoLegal && this.activeDoc.basamentoLegal.trim())
+    ) {
+      this.updateCanvasData();
+    }
   }
 
   private extractUniqueCarpetas() {
@@ -381,8 +390,18 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     return this.currentIndex >= this.documents.length - 1;
   }
 
-  @Input() defaultBasamentoLegal =
-    `El Ministro del Poder Popular para la Defensa, GENERAL EN JEFE GUSTAVO ENRIQUE GONZÁLEZ LÓPEZ, nombrado mediante Decreto Nº 5.277 de fecha 18 de marzo de 2026, publicado en la Gaceta Oficial de la República Bolivariana de Venezuela Extraordinaria Nº 6.999 de fecha 18 de marzo de 2026, en ejercicio de las atribuciones que le confiere el artículo 78 numeral 19 del Decreto N° 1.424 con Rango, Valor y Fuerza de Ley Orgánica de la Administración Pública de fecha 17 de noviembre de 2014, publicado en la Gaceta Oficial de la República Bolivariana de Venezuela Extraordinaria Nº 6.147 de fecha 17 de noviembre de 2014, actuando de conformidad con lo establecido en los artículos 30 y 31 numeral 8 de la Ley Constitucional de la Fuerza Armada Nacional Bolivariana, publicada en la Gaceta Oficial de la República Bolivariana de Venezuela Extraordinaria N° 6.508 de fecha 30 de enero de 2020,`;
+  private _defaultBasamentoLegal =
+    `Por disposición de la Ciudadana DELCY ELOÍNA RODRÍGUEZ GÓMEZ, titular de la cédula de identidad N° V-10.353.667, en su condición de Presidenta Encargada de la República Bolivariana de Venezuela, Comandante en Jefe de la Fuerza Armada Nacional Bolivariana, conforme a la Decisión de la Sala Constitucional del Tribunal Supremo de Justicia en Ponencia Conjunta de fecha 3 de enero de 2026; según lo establecido en el artículo 78 numeral 19 del Decreto N° 1.424 con Rango, Valor y Fuerza de Ley Orgánica de la Administración Pública de fecha 17 de noviembre de 2014, en concordancia con lo establecido en los artículos 30, 90, 91, 92, 98 numeral 1.a y 132 de la Ley Constitucional de la Fuerza Armada Nacional Bolivariana, publicada en la Gaceta Oficial de la República Bolivariana de Venezuela Extraordinaria N° 6.508 de fecha 30 de enero de 2020,`;
+
+  @Input()
+  set defaultBasamentoLegal(value: string) {
+    if (value && value.trim().length > 0) {
+      this._defaultBasamentoLegal = value;
+    }
+  }
+  get defaultBasamentoLegal(): string {
+    return this._defaultBasamentoLegal;
+  }
 
   public canvasData: any = null;
 
@@ -398,6 +417,264 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     );
   }
 
+  private normalizeRankKey(val: string): string {
+    return (val || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toUpperCase();
+  }
+
+  private toTitleCaseSpanish(text: string): string {
+    if (!text) return "";
+    const minorWords = new Set(["de", "del", "la", "las", "el", "los", "y", "en"]);
+    return text
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .map((word, idx) => {
+        if (idx > 0 && minorWords.has(word)) return word;
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      })
+      .join(" ");
+  }
+
+  private lookupSessionCatalog(
+    storageKey: string,
+    code: any,
+    codeKeys: string[],
+    nameKeys: string[],
+  ): string {
+    if (code === undefined || code === null || code === "") return "";
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (!raw) return "";
+      const list = JSON.parse(atob(raw));
+      if (!Array.isArray(list)) return "";
+      const found = list.find((item: any) =>
+        codeKeys.some((k) => item?.[k] != null && String(item[k]) === String(code)),
+      );
+      if (!found) return "";
+      for (const nk of nameKeys) {
+        if (found[nk]) return String(found[nk]).trim();
+      }
+    } catch {
+      return "";
+    }
+    return "";
+  }
+
+  private resolveGradoActual(caso: any): string {
+    const raw =
+      caso?.grado_actual ||
+      caso?.nombres_grado ||
+      caso?.grado ||
+      caso?.cargo ||
+      caso?.persona?.grado ||
+      "";
+    if (!raw) return "";
+    const str = String(raw).trim();
+    if (/^\d+$/.test(str)) {
+      const fromSession = this.lookupSessionCatalog(
+        "MPPD_CGrado",
+        str,
+        ["cod_grado", "codigo", "id"],
+        ["nombres_grado", "nombre_grado", "grado", "nombre"],
+      );
+      if (fromSession) return fromSession;
+    }
+    return str;
+  }
+
+  private resolveGradoAscenso(caso: any, gradoActual: string): string {
+    const explicit =
+      caso?.grado_ascenso ||
+      caso?.nuevo_grado ||
+      caso?.grado_destino ||
+      caso?.grado_propuesto ||
+      caso?.grado_a_ascender ||
+      this.activeDoc?.grado_ascenso ||
+      this.activeDoc?.nuevo_grado;
+    if (explicit && String(explicit).trim()) {
+      return String(explicit).trim().toUpperCase();
+    }
+
+    const nextRankMap: Record<string, string> = {
+      TENIENTE: "PRIMER TENIENTE",
+      "PRIMER TENIENTE": "CAPITÁN",
+      CAPITAN: "MAYOR",
+      MAYOR: "TENIENTE CORONEL",
+      "TENIENTE CORONEL": "CORONEL",
+      CORONEL: "GENERAL DE BRIGADA",
+      "GENERAL DE BRIGADA": "GENERAL DE DIVISIÓN",
+      "GENERAL DE DIVISION": "MAYOR GENERAL",
+      "MAYOR GENERAL": "GENERAL EN JEFE",
+      "ALFEREZ DE NAVIO": "TENIENTE DE FRAGATA",
+      "TENIENTE DE FRAGATA": "TENIENTE DE NAVÍO",
+      "TENIENTE DE NAVIO": "CAPITÁN DE CORBETA",
+      "CAPITAN DE CORBETA": "CAPITÁN DE FRAGATA",
+      "CAPITAN DE FRAGATA": "CAPITÁN DE NAVÍO",
+      "CAPITAN DE NAVIO": "CONTRALMIRANTE",
+      CONTRALMIRANTE: "VICEALMIRANTE",
+      VICEALMIRANTE: "ALMIRANTE",
+      ALMIRANTE: "ALMIRANTE EN JEFE",
+      "SARGENTO SEGUNDO": "SARGENTO PRIMERO",
+      "SARGENTO PRIMERO": "SARGENTO MAYOR DE TERCERA",
+      "SARGENTO MAYOR DE TERCERA": "SARGENTO MAYOR DE SEGUNDA",
+      "SARGENTO MAYOR DE SEGUNDA": "SARGENTO MAYOR DE PRIMERA",
+      "SARGENTO MAYOR DE PRIMERA": "SARGENTO AYUDANTE",
+      "SARGENTO AYUDANTE": "SARGENTO SUPERVISOR",
+      "CABO SEGUNDO": "CABO PRIMERO",
+      "CABO PRIMERO": "MAESTRE DE TERCERA",
+      "MAESTRE DE TERCERA": "MAESTRE DE SEGUNDA",
+      "MAESTRE DE SEGUNDA": "MAESTRE DE PRIMERA",
+      "MAESTRE DE PRIMERA": "MAESTRE MAYOR",
+      "MAESTRE MAYOR": "MAESTRE SUPERVISOR",
+    };
+
+    const key = this.normalizeRankKey(gradoActual);
+    return nextRankMap[key] || "";
+  }
+
+  private resolveCategoria(caso: any): string {
+    const raw =
+      caso?.categoria ||
+      caso?.nombre_categoria ||
+      caso?.des_categoria ||
+      caso?.cod_categoria ||
+      caso?.persona?.categoria ||
+      this.activeDoc?.categoria ||
+      "";
+    if (!raw) return "";
+    const str = String(raw).trim();
+    const abbrMap: Record<string, string> = {
+      EFE: "EFECTIVO",
+      ASI: "ASIMILADO",
+      RES: "RESERVA",
+      TRP: "TROPA",
+      HNO: "HONORARIOS",
+      MIL: "MILICIA",
+    };
+    const upper = str.toUpperCase();
+    if (abbrMap[upper]) return abbrMap[upper];
+    if (/^\d+$/.test(str)) {
+      const fromSession = this.lookupSessionCatalog(
+        "MPPD_CCategorias",
+        str,
+        ["cod_categoria", "codigo", "id"],
+        ["nombre_categoria", "nombre", "descripcion"],
+      );
+      if (fromSession) return fromSession.toUpperCase();
+    }
+    return upper;
+  }
+
+  private resolveComponenteFull(caso: any): string {
+    const raw =
+      caso?.componente ||
+      caso?.nombre_componente ||
+      caso?.des_componente ||
+      caso?.cod_componente ||
+      caso?.persona?.componente ||
+      this.activeDoc?.componente ||
+      "";
+    if (!raw || raw === "S/C") return "";
+    let str = String(raw).trim();
+    if (/^\d+$/.test(str)) {
+      const fromSession = this.lookupSessionCatalog(
+        "MPPD_CComponente",
+        str,
+        ["cod_componente", "codigo", "id"],
+        ["nombre_componente", "nombre", "descripcion"],
+      );
+      if (fromSession) str = fromSession;
+    }
+    const key = this.normalizeRankKey(str);
+    const fullNames: Record<string, string> = {
+      "1": "Ejército Bolivariano",
+      EB: "Ejército Bolivariano",
+      EJB: "Ejército Bolivariano",
+      EJERCITO: "Ejército Bolivariano",
+      "EJERCITO BOLIVARIANO": "Ejército Bolivariano",
+      "2": "Armada Bolivariana",
+      AB: "Armada Bolivariana",
+      ARB: "Armada Bolivariana",
+      ARMADA: "Armada Bolivariana",
+      "ARMADA BOLIVARIANA": "Armada Bolivariana",
+      "3": "Aviación Militar Bolivariana",
+      AMB: "Aviación Militar Bolivariana",
+      AVB: "Aviación Militar Bolivariana",
+      AVIACION: "Aviación Militar Bolivariana",
+      "AVIACION MILITAR": "Aviación Militar Bolivariana",
+      "AVIACION MILITAR BOLIVARIANA": "Aviación Militar Bolivariana",
+      "4": "Guardia Nacional Bolivariana",
+      GNB: "Guardia Nacional Bolivariana",
+      "GUARDIA NACIONAL": "Guardia Nacional Bolivariana",
+      "GUARDIA NACIONAL BOLIVARIANA": "Guardia Nacional Bolivariana",
+      "5": "Milicia Bolivariana",
+      MB: "Milicia Bolivariana",
+      MILICIA: "Milicia Bolivariana",
+      "MILICIA BOLIVARIANA": "Milicia Bolivariana",
+    };
+    return fullNames[key] || this.toTitleCaseSpanish(str);
+  }
+
+  private formatAntiguedadText(caso: any): string {
+    const raw =
+      caso?.antiguedad ||
+      caso?.fecha_antiguedad ||
+      caso?.f_antiguedad ||
+      caso?.fantiguedad ||
+      this.activeDoc?.antiguedad ||
+      this.activeDoc?.fecha_antiguedad ||
+      this.activeDoc?.fecha_resolucion ||
+      caso?.fecha_ultimo_ascenso ||
+      caso?.fultimoascenso ||
+      caso?.ultimo_ascenso ||
+      "";
+    if (!raw) return "";
+    const str = String(raw).trim();
+    const meses = [
+      "enero",
+      "febrero",
+      "marzo",
+      "abril",
+      "mayo",
+      "junio",
+      "julio",
+      "agosto",
+      "septiembre",
+      "octubre",
+      "noviembre",
+      "diciembre",
+    ];
+
+    // Formato YYYY-MM-DD (o ISO)
+    const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      const year = isoMatch[1];
+      const monthIdx = parseInt(isoMatch[2], 10) - 1;
+      const day = parseInt(isoMatch[3], 10);
+      if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+        return `${day} de ${meses[monthIdx]} de ${year}`;
+      }
+    }
+
+    // Formato DD/MM/YYYY o DD-MM-YYYY
+    const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dmyMatch) {
+      const day = parseInt(dmyMatch[1], 10);
+      const monthIdx = parseInt(dmyMatch[2], 10) - 1;
+      const year = dmyMatch[3];
+      if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+        return `${day} de ${meses[monthIdx]} de ${year}`;
+      }
+    }
+
+    return str.toLowerCase();
+  }
+
   generateHeaderHtml(isFirstPage: boolean): string {
     if (!isFirstPage) return "";
     if (this.activeDoc && this.activeDoc._headerHtml) {
@@ -406,6 +683,29 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     if (this.isAscensoDoc) {
       const cases = this.activeDoc?.documentos || [];
+      const refPersona = cases[0] || {};
+      const gradoActualRaw = this.resolveGradoActual(refPersona);
+      const gradoAscensoUpper = this.resolveGradoAscenso(
+        refPersona,
+        gradoActualRaw,
+      );
+      const categoriaUpper = this.resolveCategoria(refPersona);
+      const antiguedadLower = this.formatAntiguedadText(refPersona);
+      const gradoActualTitle = this.toTitleCaseSpanish(gradoActualRaw);
+      const componenteTitle = this.resolveComponenteFull(refPersona);
+
+      const gradoAscensoHtml = gradoAscensoUpper
+        ? ` <strong>${gradoAscensoUpper}</strong>`
+        : "";
+      const categoriaHtml = categoriaUpper
+        ? ` <strong>${categoriaUpper}</strong>`
+        : "";
+      const antiguedadHtml = antiguedadLower
+        ? ` <strong>${antiguedadLower}</strong>`
+        : "";
+      const gradoActualHtml = gradoActualTitle ? ` ${gradoActualTitle}` : "";
+      const componenteHtml = componenteTitle ? ` ${componenteTitle}` : "";
+
       if (cases.length === 1) {
         const persona = cases[0];
         const nombreCompleto = (
@@ -417,9 +717,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         const cedulaFormateada = String(persona.cedula || "")
           .replace(/\D/g, "")
           .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-        return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> ASCENDER al Grado de en la categoria con antigüedad del, al, de la <strong>${nombreCompleto}</strong>, C.I. N° ${cedulaFormateada}</p>`;
+        return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> <strong>ASCENDER</strong> al Grado de${gradoAscensoHtml} en la categoría${categoriaHtml}, con antigüedad del${antiguedadHtml}, al${gradoActualHtml} de la${componenteHtml} <strong>${nombreCompleto}</strong>, C.I. N° ${cedulaFormateada}</p>`;
       }
-      return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> ASCENDER al Grado de en la categoria con antigüedad del, a los, que se indican a continuacion:</p>`;
+      return `<p style="margin-top: 13pt;"><strong>ÚNICO:</strong> <strong>ASCENDER</strong> al Grado de${gradoAscensoHtml} en la categoría${categoriaHtml}, con antigüedad del${antiguedadHtml}, a los${gradoActualHtml} de la${componenteHtml}, que se indican a continuación:</p>`;
     }
 
     const superiorUnit = "ÚNICO:";
@@ -440,8 +740,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     }
 
     const basamentoLegalText =
-      this.activeDoc.basamentoLegal ||
-      this.activeDoc.preamble ||
+      (this.activeDoc.basamentoLegal &&
+        String(this.activeDoc.basamentoLegal).trim()) ||
+      (this.activeDoc.preamble && String(this.activeDoc.preamble).trim()) ||
       this.defaultBasamentoLegal;
     const cases = this.activeDoc.documentos || [];
     const pages = [];
@@ -2088,7 +2389,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         if (pgTemplate.task) {
           if (
             pgTemplate.task.basamento_legal !== undefined &&
-            pgTemplate.task.basamento_legal !== null
+            pgTemplate.task.basamento_legal !== null &&
+            String(pgTemplate.task.basamento_legal).trim().length > 0
           ) {
             doc.basamentoLegal = pgTemplate.task.basamento_legal;
           }
