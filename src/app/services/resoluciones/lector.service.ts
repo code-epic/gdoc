@@ -32,6 +32,9 @@ export class LectorService {
     // 3. Ejecutar el clasificador directo de líneas (para otros formatos o patrones sin jerarquía)
     const porDirecto = this.parseMilitarDirecto(contenidoHtml);
 
+    // 4. Ejecutar el clasificador de tablas de 3 columnas (ej. Ascensos: orden | nombre | cédula)
+    const porTabla = this.parseMilitarEnTabla(contenidoHtml);
+
     // Consolidar resultados eliminando duplicados por cédula (preferir el del cese o jerárquico si coincide)
     const mapaOficiales = new Map<string, Oficial>();
 
@@ -48,6 +51,14 @@ export class LectorService {
     });
 
     porDirecto.forEach((o) => {
+      o.ubicacion = this.normalizarAsunto(o.ubicacion);
+      o.cargo = this.normalizarAsunto(o.cargo);
+      if (o.cedula && !mapaOficiales.has(o.cedula)) {
+        mapaOficiales.set(o.cedula, o);
+      }
+    });
+
+    porTabla.forEach((o) => {
       o.ubicacion = this.normalizarAsunto(o.ubicacion);
       o.cargo = this.normalizarAsunto(o.cargo);
       if (o.cedula && !mapaOficiales.has(o.cedula)) {
@@ -282,6 +293,45 @@ export class LectorService {
           cargo,
           ubicacion,
         });
+      }
+    }
+
+    return resultados;
+  }
+
+  /**
+   * Caso 4: Clasificador de Tablas (ej. Ascensos en tabla de 3 columnas: orden | nombre | cédula).
+   */
+  private parseMilitarEnTabla(contenidoHtml: string): Oficial[] {
+    const resultados: Oficial[] = [];
+    if (!contenidoHtml || !/<tr\b/i.test(contenidoHtml)) return resultados;
+
+    const regexRow = /<tr[^>]*>(.*?)<\/tr>/gis;
+    let matchRow;
+    while ((matchRow = regexRow.exec(contenidoHtml)) !== null) {
+      const cells: string[] = [];
+      const regexCell = /<t[dh][^>]*>(.*?)<\/t[dh]>/gis;
+      let matchCell;
+      while ((matchCell = regexCell.exec(matchRow[1])) !== null) {
+        const cleanCell = matchCell[1]
+          .replace(/<[^>]+>/g, "")
+          .replace(/&nbsp;/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        cells.push(cleanCell);
+      }
+
+      if (cells.length >= 3) {
+        const nombreRaw = cells[1].trim();
+        const cedulaRaw = cells[2].replace(/\.+$/, "").trim();
+        if (nombreRaw && this.esCedulaValida(cedulaRaw)) {
+          resultados.push({
+            nombre: nombreRaw.toUpperCase(),
+            cedula: cedulaRaw.replace(/\D/g, ""),
+            cargo: "ASCENSO",
+            ubicacion: "",
+          });
+        }
       }
     }
 

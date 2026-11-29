@@ -158,7 +158,7 @@
     font-family: 'Tahoma', sans-serif !important;
     font-size: 13pt !important;
     text-align: justify !important;
-    line-height: 1.35; /* valor por defecto, sobreescribible por selección */
+    line-height: 1.75; /* valor por defecto, sobreescribible por selección */
     margin-top: 13pt !important;
     
     /* Permitir que los spans de selección hereden y sobreescriban */
@@ -179,7 +179,16 @@
     text-align: center !important;
     margin-top: 13pt !important;
     margin-bottom: 13pt !important;
-    line-height: 1.35 !important;
+    line-height: 1.15; /* Interlineado 1.15 por defecto según norma técnica MPPD, personalizable por sección */
+    
+    /* Asegurar que el contenido editable mantenga formato, centrado, negrita e interlineado */
+    ::ng-deep p, ::ng-deep div {
+      line-height: inherit;
+      font-size: inherit;
+      text-align: center !important;
+      font-weight: bold !important;
+      text-transform: uppercase !important;
+    }
   }
 
   .m-resolucion-comuniquese {
@@ -249,6 +258,21 @@
 
   .cases-list {
     min-height: 20px;
+
+    ::ng-deep table.ascenso-merit-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: none !important;
+      font-family: 'Tahoma', sans-serif;
+      font-size: 13pt;
+      line-height: 1.5;
+
+      tr, td, th {
+        border: none !important;
+        background: transparent;
+        line-height: 1.5;
+      }
+    }
     tab-size: 0.75cm;
     white-space: pre-wrap;
     

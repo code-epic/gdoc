@@ -232,6 +232,16 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
   public loadingProcessData: boolean = false;
   public isAscensoType: boolean = false;
 
+  // --- ORDEN DE MÉRITO (ASCENSOS) — REGLA DE AÑO DE PROMOCIÓN ---
+  // Un militar nunca puede ubicarse por encima de una promoción más nueva
+  // que la suya (ej. Prom. 2010 no puede quedar sobre Prom. 2012).
+  public conflictosOrden: Map<string, string> = new Map<string, string>();
+  public mensajeConflictoOrden: string = "";
+  public avisoRechazo: { clave: string; mensaje: string } | null = null;
+  private ordenPrevio: number | null = null;
+  public dragCaseIndex: number | null = null;
+  public dragOverCaseIndex: number | null = null;
+
   // Tab-based layout state for cases processing modal
   public activeTab: "casos" | "detalles" = "casos";
   public processingInstrucciones: string = "";
@@ -2047,6 +2057,12 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
     this.isProcessModalOpen = true;
     this.loadingProcessData = true;
     this.isAscensoType = false;
+    this.conflictosOrden = new Map<string, string>();
+    this.mensajeConflictoOrden = "";
+    this.avisoRechazo = null;
+    this.ordenPrevio = null;
+    this.dragCaseIndex = null;
+    this.dragOverCaseIndex = null;
 
     // Verificar si es de tipo Ascenso
     if (doc.asunto && doc.asunto.toUpperCase().includes("ASCENSO")) {
@@ -2101,6 +2117,10 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
             nombre: o.nombre || "",
             asunto: o.ubicacion || match?.asunto || "",
             orden: match?.orden || (this.isAscensoType ? idx + 1 : null),
+            promocion:
+              this.extractPromocionYear(match) ??
+              this.extractPromocionYear(o) ??
+              this.buscarPromocionPorCedula(o.cedula),
           };
         });
       } else {
@@ -2110,8 +2130,24 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
           nombre: d.nombres_apellidos || d.nombre || "",
           asunto: d.asunto || "",
           orden: d.orden || (this.isAscensoType ? idx + 1 : null),
+          promocion:
+            this.extractPromocionYear(d) ??
+            this.buscarPromocionPorCedula(d.cedula || d.persona?.cedula),
         }));
       }
+
+      // Si es un solo militar, ignorar por completo la condición de orden de mérito
+      if (this.isAscensoType && this.extractedCases.length <= 1) {
+        this.isAscensoType = false;
+        this.extractedCases.forEach((c) => {
+          c.orden = null;
+        });
+      } else if (this.isAscensoType && this.extractedCases.length > 1) {
+        // Orden de mérito inicial: promoción más nueva arriba, luego el orden guardado
+        this.ordenarListaPorPromocion();
+      }
+
+      this.recalcularConflictosOrden();
     } catch (e) {
       console.error("Error al cargar datos del modal de procesamiento:", e);
       this.toastrService.error(
@@ -2128,6 +2164,12 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
     this.selectedDocForProcessing = null;
     this.extractedCases = [];
     this.isAscensoType = false;
+    this.conflictosOrden = new Map<string, string>();
+    this.mensajeConflictoOrden = "";
+    this.avisoRechazo = null;
+    this.ordenPrevio = null;
+    this.dragCaseIndex = null;
+    this.dragOverCaseIndex = null;
     this.activeTab = "casos";
     this.processingInstrucciones = "";
     this.processingObservaciones = "";
@@ -2226,8 +2268,343 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
     return "";
   }
 
+  private extractPromocionYear(item: any): number | null {
+    if (!item) return null;
+    const raw =
+      item.fecha_ingreso ??
+      item.f_ingreso ??
+      item.fingreso ??
+      item.fecha_graduacion ??
+      item.f_graduacion ??
+      item.fgraduacion ??
+      item.anio_promocion ??
+      item.promocion ??
+      item.fecha_promocion ??
+      item.f_promocion ??
+      item.persona?.fecha_ingreso ??
+      item.persona?.f_ingreso ??
+      item.persona?.fingreso ??
+      item.persona?.fecha_graduacion ??
+      item.persona?.f_graduacion ??
+      item.persona?.fgraduacion ??
+      item.persona?.anio_promocion ??
+      item.persona?.promocion ??
+      item.persona?.fecha_promocion ??
+      item.persona?.f_promocion;
+    if (raw === undefined || raw === null || raw === "") return null;
+    const match = String(raw).match(/(\d{4})/);
+    if (!match) return null;
+    const year = parseInt(match[1], 10);
+    if (isNaN(year) || year < 1950 || year > 2100) return null;
+    return year;
+  }
+
+  /** Busca el año de promoción del militar dentro de los documentos originales del resuelto. */
+  private buscarPromocionPorCedula(cedula: any): number | null {
+    const ced = (cedula || "").toString().replace(/\D/g, "").trim();
+    if (!ced) return null;
+    const docs = this.selectedDocForProcessing?.documentos || [];
+    const hit = docs.find((d: any) => {
+      const dCed = (d.cedula || d.persona?.cedula || "")
+        .toString()
+        .replace(/\D/g, "")
+        .trim();
+      return dCed && dCed === ced;
+    });
+    return this.extractPromocionYear(hit);
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  // ORDEN DE MÉRITO — REGLA DE AÑO DE PROMOCIÓN
+  // Ningún militar puede ubicarse por encima de una promoción más nueva
+  // que la suya (ej. Prom. 2010 nunca sobre Prom. 2012).
+  // ══════════════════════════════════════════════════════════════════
+
+  /** Clave estable de un caso (cédula limpia, o nombre como último recurso). */
+  private claveCaso(caso: any): string {
+    const ced = (caso?.cedula || "").toString().replace(/\D/g, "").trim();
+    return ced || (caso?.nombre || "").toString().trim();
+  }
+
+  /** true cuando el documento es de Ascenso con más de un militar (hay orden de mérito). */
+  public get mostrarOrdenMerito(): boolean {
+    return this.isAscensoType && this.extractedCases.length > 1;
+  }
+
+  /** Ordena por promoción más nueva arriba y renumera las posiciones 1..N. */
+  private ordenarListaPorPromocion(): void {
+    this.extractedCases.sort((a, b) => {
+      if (
+        a.promocion != null &&
+        b.promocion != null &&
+        a.promocion !== b.promocion
+      ) {
+        return b.promocion - a.promocion;
+      }
+      return (Number(a.orden) || 0) - (Number(b.orden) || 0);
+    });
+    this.extractedCases.forEach((c, idx) => {
+      c.orden = idx + 1;
+    });
+  }
+
+  /** Aplica una lista reordenada y renumera 1..N. */
+  private aplicarOrden(lista: any[]): void {
+    lista.forEach((c, idx) => {
+      c.orden = idx + 1;
+    });
+    this.extractedCases = [...lista];
+    this.recalcularConflictosOrden();
+    this.changeDetector.detectChanges();
+  }
+
+  /**
+   * Valida la regla de promoción sobre la lista en su orden de mérito actual.
+   * Devuelve el motivo cuando la regla se viola.
+   */
+  private validarOrdenMerito(lista: any[]): {
+    valido: boolean;
+    motivo?: string;
+    clave?: string;
+  } {
+    const ordenada = [...lista].sort(
+      (a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0),
+    );
+    for (let i = 0; i < ordenada.length; i++) {
+      const yearI = ordenada[i].promocion;
+      if (yearI == null) continue;
+      for (let j = i + 1; j < ordenada.length; j++) {
+        const yearJ = ordenada[j].promocion;
+        if (yearJ == null) continue;
+        if (yearI < yearJ) {
+          const nombreI =
+            ordenada[i].nombre || `C.I. ${ordenada[i].cedula || "—"}`;
+          const nombreJ =
+            ordenada[j].nombre || `C.I. ${ordenada[j].cedula || "—"}`;
+          return {
+            valido: false,
+            clave: this.claveCaso(ordenada[i]),
+            motivo: `${nombreI} (Promoción ${yearI}) no puede ubicarse por encima de ${nombreJ} (Promoción ${yearJ}).`,
+          };
+        }
+      }
+    }
+    return { valido: true };
+  }
+
+  /** Recalcula los casos que violan la regla de promoción (para resaltarlos en la tabla). */
+  public recalcularConflictosOrden(): void {
+    this.conflictosOrden = new Map<string, string>();
+    this.mensajeConflictoOrden = "";
+    if (!this.mostrarOrdenMerito) return;
+    const check = this.validarOrdenMerito(this.extractedCases);
+    if (!check.valido) {
+      this.conflictosOrden.set(check.clave as string, check.motivo as string);
+      this.mensajeConflictoOrden = check.motivo as string;
+    }
+  }
+
+  /** Marca visualmente una fila (conflicto real o intento rechazado). */
+  public esConflictoOrden(caso: any): boolean {
+    if (!caso) return false;
+    return this.conflictosOrden.has(this.claveCaso(caso));
+  }
+
+  /** Mensaje a mostrar bajo el orden de un caso puntual. */
+  public mensajeConflictoDeCaso(caso: any): string {
+    if (!caso) return "";
+    return this.conflictosOrden.get(this.claveCaso(caso)) || "";
+  }
+
+  /** Resalta la fila cuyo movimiento de orden fue rechazado por la regla. */
+  public avisoRechazoDeCaso(caso: any): string {
+    if (!this.avisoRechazo || !caso) return "";
+    return this.avisoRechazo.clave === this.claveCaso(caso)
+      ? this.avisoRechazo.mensaje
+      : "";
+  }
+
+  /** Guarda el valor anterior del orden para poder revertirlo si la regla lo rechaza. */
+  public capturarOrdenPrevio(caso: any): void {
+    this.ordenPrevio = Number(caso?.orden) || null;
+  }
+
+  /**
+   * Cambio manual del número de orden: valida contra la regla de promoción.
+   * Si viola la regla, se revierte el valor y se avisa; si es válido, reordena la tabla.
+   */
+  public onOrdenChange(caso: any, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const total = this.extractedCases.length;
+    const actualIdx = this.extractedCases.findIndex(
+      (c) => this.claveCaso(c) === this.claveCaso(caso),
+    );
+    const previo =
+      this.ordenPrevio ?? (actualIdx >= 0 ? actualIdx + 1 : Number(caso.orden) || 1);
+
+    const actual = parseInt(input.value, 10);
+    if (!Number.isFinite(actual) || actual < 1) {
+      caso.orden = previo;
+      input.value = String(previo);
+      return;
+    }
+
+    const destino = Math.min(total, Math.max(1, Math.round(actual)));
+    if (actualIdx < 0 || destino === actualIdx + 1) {
+      caso.orden = destino;
+      input.value = String(destino);
+      this.limpiarAvisoRechazo();
+      return;
+    }
+
+    const lista = [...this.extractedCases];
+    const [movido] = lista.splice(actualIdx, 1);
+    lista.splice(destino - 1, 0, movido);
+
+    const check = this.validarOrdenMerito(lista);
+    if (!check.valido) {
+      // Regla violada: se revierte el movimiento y se explica el motivo
+      caso.orden = previo;
+      input.value = String(previo);
+      this.mostrarAvisoRechazo(caso, check.motivo as string);
+      return;
+    }
+
+    this.limpiarAvisoRechazo();
+    this.aplicarOrden(lista);
+  }
+
+  /** Botón ↑/↓: mueve una posición respetando la regla de promoción. */
+  public moverOrden(index: number, delta: number): void {
+    if (!this.mostrarOrdenMerito) return;
+    const toIndex = index + delta;
+    const lista = [...this.extractedCases];
+    if (toIndex < 0 || toIndex >= lista.length) return;
+    const [movido] = lista.splice(index, 1);
+    lista.splice(toIndex, 0, movido);
+
+    const check = this.validarOrdenMerito(lista);
+    if (!check.valido) {
+      this.mostrarAvisoRechazo(this.extractedCases[index], check.motivo as string);
+      return;
+    }
+    this.limpiarAvisoRechazo();
+    this.aplicarOrden(lista);
+  }
+
+  /** true si el movimiento ↑/↓ de esa posición es permitido por la regla. */
+  public puedeMoverOrden(index: number, delta: number): boolean {
+    if (!this.mostrarOrdenMerito) return false;
+    const toIndex = index + delta;
+    if (toIndex < 0 || toIndex >= this.extractedCases.length) return false;
+    const lista = [...this.extractedCases];
+    const [movido] = lista.splice(index, 1);
+    lista.splice(toIndex, 0, movido);
+    return this.validarOrdenMerito(lista).valido;
+  }
+
+  // --- Arrastrar y soltar (drag & drop) sobre la tabla ---
+
+  public onCasoDragStart(event: DragEvent, index: number): void {
+    if (!this.mostrarOrdenMerito) return;
+    this.dragCaseIndex = index;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(index));
+    }
+  }
+
+  public onCasoDragOver(event: DragEvent, index: number): void {
+    if (!this.mostrarOrdenMerito || this.dragCaseIndex === null) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = "move";
+    }
+    this.dragOverCaseIndex = index;
+  }
+
+  public onCasoDragLeave(index: number): void {
+    if (this.dragOverCaseIndex === index) {
+      this.dragOverCaseIndex = null;
+    }
+  }
+
+  public onCasoDragEnd(): void {
+    this.dragCaseIndex = null;
+    this.dragOverCaseIndex = null;
+  }
+
+  public onCasoDrop(event: DragEvent, toIndex: number): void {
+    event.preventDefault();
+    const fromIndex = this.dragCaseIndex;
+    this.onCasoDragEnd();
+    if (!this.mostrarOrdenMerito || fromIndex === null) return;
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      fromIndex >= this.extractedCases.length ||
+      toIndex < 0 ||
+      toIndex >= this.extractedCases.length
+    ) {
+      return;
+    }
+    const lista = [...this.extractedCases];
+    const [movido] = lista.splice(fromIndex, 1);
+    lista.splice(toIndex, 0, movido);
+
+    const check = this.validarOrdenMerito(lista);
+    if (!check.valido) {
+      this.mostrarAvisoRechazo(lista[toIndex], check.motivo as string);
+      return;
+    }
+    this.limpiarAvisoRechazo();
+    this.aplicarOrden(lista);
+  }
+
+  /** Reordena toda la lista por año de promoción (más nueva arriba). */
+  public reordenarPorPromocion(): void {
+    if (!this.mostrarOrdenMerito) return;
+    this.limpiarAvisoRechazo();
+    this.ordenarListaPorPromocion();
+    this.recalcularConflictosOrden();
+    this.changeDetector.detectChanges();
+    this.toastrService.info(
+      "La lista fue ordenada por año de promoción (más reciente arriba).",
+      "Orden de mérito",
+    );
+  }
+
+  private mostrarAvisoRechazo(caso: any, motivo: string): void {
+    this.avisoRechazo = { clave: this.claveCaso(caso), mensaje: motivo };
+    this.mensajeConflictoOrden = motivo;
+    this.toastrService.warning(motivo, "Orden de mérito no permitido");
+    this.changeDetector.detectChanges();
+  }
+
+  private limpiarAvisoRechazo(): void {
+    this.avisoRechazo = null;
+    if (this.conflictosOrden.size === 0) {
+      this.mensajeConflictoOrden = "";
+    }
+  }
+
   public async saveProcessedCases() {
     if (!this.selectedDocForProcessing) return;
+
+    if (this.mostrarOrdenMerito) {
+      const check = this.validarOrdenMerito(this.extractedCases);
+      if (!check.valido) {
+        this.activeTab = "casos";
+        this.conflictosOrden.set(check.clave as string, check.motivo as string);
+        this.mensajeConflictoOrden = check.motivo as string;
+        this.toastrService.warning(
+          check.motivo as string,
+          "Orden de mérito no permitido",
+        );
+        this.changeDetector.detectChanges();
+        return;
+      }
+    }
 
     this.ngxService.startLoader("ld-fast");
     const doc = this.selectedDocForProcessing;
@@ -2291,6 +2668,7 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
         nombres_apellidos: c.nombre,
         asunto: c.asunto,
         orden: c.orden,
+        promocion: c.promocion,
       }));
 
       // 1. Construir la colección DocResoluciones para PostgreSQL
@@ -2365,7 +2743,10 @@ export class ResueltosOkComponent implements OnInit, OnDestroy {
           motivo: d.motivo || "",
           numero: numeroResolucion,
           observacion: this.processingObservaciones,
-          orden_merito: c.orden ? parseInt(c.orden, 10) : null,
+          orden_merito:
+            this.isAscensoType && this.extractedCases.length > 1 && c.orden
+              ? parseInt(c.orden, 10)
+              : null,
           otro_resuelto: d.otro_resuelto || "",
           autor_registro:
             d.registrado || d.autor_registro || this.jwtData?.userName || "",
