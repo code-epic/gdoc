@@ -201,13 +201,13 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     userCedula: string;
     userCargo: string;
   } = {
-    userId: "",
-    userName: "",
-    userRole: "",
-    userCedula: "",
-    perfil: "",
-    userCargo: "",
-  };
+      userId: "",
+      userName: "",
+      userRole: "",
+      userCedula: "",
+      perfil: "",
+      userCargo: "",
+    };
 
   // ─── Campana Inteligente de Documentos Firmados (Background Stream) ───────────
   public isCheckingFirmados: boolean = false;
@@ -288,7 +288,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
 
     {
       id: "OFICIOS",
-      nombre: "OFICIOS",
+      nombre: "COMUNICACIONES VARIAS",
       icono: "fas fa-envelope",
       color: "#2d969bff",
       funcion: "WKF_CDocumentosGestionOficios",
@@ -525,10 +525,10 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
           // Perfil inicial / JefeSecretaria: respeta estadoOrigen inicial propio del objeto
           c.estadoOrigen =
             c.id === "PUNTO_DE_CUENTA" ||
-            c.id === "RECLAMOS" ||
-            c.id === "ACTIVIDADES_EN_EL_EXTERIOR" ||
-            c.id === "OFICIOS" ||
-            c.id === "CUADRO_DECISORIO"
+              c.id === "RECLAMOS" ||
+              c.id === "ACTIVIDADES_EN_EL_EXTERIOR" ||
+              c.id === "OFICIOS" ||
+              c.id === "CUADRO_DECISORIO"
               ? 2
               : c.id === "PRESIDENCIALES"
                 ? 3
@@ -738,8 +738,8 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     this.estadoOrigen =
       carpeta.estadoOrigen ||
       (carpeta.id === "PUNTO_DE_CUENTA" ||
-      carpeta.id === "RECLAMOS" ||
-      carpeta.id === "ACTIVIDADES_EN_EL_EXTERIOR"
+        carpeta.id === "RECLAMOS" ||
+        carpeta.id === "ACTIVIDADES_EN_EL_EXTERIOR"
         ? 2
         : carpeta.id === "PRESIDENCIALES"
           ? 3
@@ -765,8 +765,8 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
               (e.tdoc &&
                 (e.tdoc.toLowerCase() === "punto de cuenta" ||
                   e.tdoc.toLowerCase().includes("reclamo"))) ||
-              carpeta.id === "PUNTO_DE_CUENTA" ||
-              carpeta.id === "RECLAMOS"
+                carpeta.id === "PUNTO_DE_CUENTA" ||
+                carpeta.id === "RECLAMOS"
                 ? true
                 : false;
             e.existe = e.anom && e.anom !== "" ? true : false;
@@ -1870,7 +1870,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       try {
         const parts = doc.detalle.split("|PR|");
         jsonToParse = parts.length > 1 ? parts[1] : doc.detalle;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (jsonToParse && jsonToParse.includes("{")) {
@@ -2875,9 +2875,8 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
           </div>
         </div>
 
-        ${
-          tieneObservacion
-            ? `
+        ${tieneObservacion
+        ? `
           <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; margin-top: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <span style="font-size: 0.72rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px;">
@@ -2890,7 +2889,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             </div>
           </div>
         `
-            : `
+        : `
           <div style="margin-top: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <label for="swal-mppd-comentario" style="font-weight: 700; font-size: 0.75rem; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin: 0;">
@@ -2907,7 +2906,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
                       oninput="this.value = this.value.toUpperCase()"></textarea>
           </div>
         `
-        }
+      }
       </div>
     `;
 
@@ -3043,7 +3042,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     // 5.1 Marca de agua "PAPEL DE TRABAJO" (sin líneas de marco exterior)
     try {
       (pdf as any).saveGraphicsState();
-    } catch (e) {}
+    } catch (e) { }
     pdf.setTextColor(240, 240, 240);
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(38);
@@ -3057,7 +3056,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     }
     try {
       (pdf as any).restoreGraphicsState();
-    } catch (e) {}
+    } catch (e) { }
 
     // 5.2 Marca institucional vertical "MPPD" (esquina superior derecha, posición 207mm para despeje total)
     pdf.setFont("helvetica", "bold");
@@ -3069,7 +3068,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     if (escudoImg) {
       try {
         pdf.addImage(escudoImg, "PNG", 28, 12, 14, 14, undefined, "FAST");
-      } catch (e) {}
+      } catch (e) { }
     }
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(5.5);
@@ -3980,7 +3979,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     // 4.1 Marca de agua "PAPEL DE TRABAJO"
     try {
       (pdf as any).saveGraphicsState();
-    } catch (e) {}
+    } catch (e) { }
     pdf.setTextColor(240, 240, 240);
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(38);
@@ -3994,7 +3993,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     }
     try {
       (pdf as any).restoreGraphicsState();
-    } catch (e) {}
+    } catch (e) { }
 
     // 4.2 Marca institucional vertical "MPPD" (esquina superior derecha, posición 207mm)
     pdf.setFont("helvetica", "bold");
@@ -4006,7 +4005,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     if (escudoImg) {
       try {
         pdf.addImage(escudoImg, "PNG", 28, 12, 14, 14, undefined, "FAST");
-      } catch (e) {}
+      } catch (e) { }
     }
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(5.5);
@@ -4144,8 +4143,8 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       const fechaLimiteStr = (
         viaje.fechaLimiteRespuesta || viaje.fechaConfirmacion
           ? this.formatNgbDate(
-              viaje.fechaLimiteRespuesta || viaje.fechaConfirmacion,
-            )
+            viaje.fechaLimiteRespuesta || viaje.fechaConfirmacion,
+          )
           : this.activeDoc?.alerta
             ? this.formatFechaPuntoCuenta(new Date(this.activeDoc.alerta))
             : "NO ESPECIFICADA"
@@ -4350,24 +4349,6 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       pdf.setFontSize(7.5);
       pdf.text("VISTO", visX + 8, decBoxY + 4.2);
 
-      // Leyenda
-      let leyendaVarias =
-        "AUTORIZADA LA ACTIVIDAD INSTITUCIONAL CONFORME A LO EXPUESTO.";
-      if (decisionSeleccionada === "NEGADO") {
-        leyendaVarias =
-          "NO AUTORIZADA LA ACTIVIDAD INSTITUCIONAL CONFORME A LO EXPUESTO.";
-      } else if (decisionSeleccionada === "VISTO") {
-        leyendaVarias =
-          "VISTO POR EL GENERAL EN JEFE MINISTRO DEL PODER POPULAR PARA LA DEFENSA.";
-      }
-
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(6.2);
-      pdf.setTextColor(71, 85, 105);
-      pdf.text(leyendaVarias, pageWidth / 2, decBoxY + 12.5, {
-        align: "center",
-      });
-
       // 4.10-B Franja INSTRUCCIONES Y OBSERVACIONES DEL MPPD
       const obsY = 159;
       pdf.setFillColor(redColor[0], redColor[1], redColor[2]);
@@ -4460,7 +4441,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             undefined,
             "FAST",
           );
-        } catch (e) {}
+        } catch (e) { }
       }
 
       pdf.setFontSize(6);
@@ -4693,23 +4674,6 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       pdf.setFontSize(7.5);
       pdf.text("VISTO", visX + 8, decBoxY + 4.2);
 
-      // Leyenda según decisión
-      let leyendaExterior =
-        "AUTORIZADA LA COMISIÓN DE SERVICIO AL EXTERIOR SEGÚN ITINERARIO DESCRITO.";
-      if (decisionSeleccionada === "NEGADO") {
-        leyendaExterior = "NO AUTORIZADA LA COMISIÓN DE SERVICIO AL EXTERIOR.";
-      } else if (decisionSeleccionada === "VISTO") {
-        leyendaExterior =
-          "VISTO POR EL GENERAL EN JEFE MINISTRO DEL PODER POPULAR PARA LA DEFENSA.";
-      }
-
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(6.2);
-      pdf.setTextColor(71, 85, 105);
-      pdf.text(leyendaExterior, pageWidth / 2, decBoxY + 11.5, {
-        align: "center",
-      });
-
       // 4.11 Franja OBSERVACIONES / INSTRUCCIONES DEL MPPD
       const obsY = 152;
       pdf.setFillColor(redColor[0], redColor[1], redColor[2]);
@@ -4730,16 +4694,15 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       pdf.setDrawColor(borderGray[0], borderGray[1], borderGray[2]);
       pdf.rect(margin, obsY + 4, contentWidth, obsBoxH, "FD");
 
-      const textoObs = (
-        this.observacion ||
-        "CÚMPLASE CONFORME A LA DOCTRINA MILITAR Y DISPOSICIONES VIGENTES DE LA FUERZA ARMADA NACIONAL BOLIVARIANA."
-      ).toUpperCase();
+      const textoObs = (this.observacion || "").toString().trim().toUpperCase();
 
-      pdf.setTextColor(20, 20, 20);
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(7);
-      const splitObs = pdf.splitTextToSize(textoObs, contentWidth - 4);
-      pdf.text(splitObs, margin + 2, obsY + 9);
+      if (textoObs) {
+        pdf.setTextColor(20, 20, 20);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(7);
+        const splitObs = pdf.splitTextToSize(textoObs, contentWidth - 4);
+        pdf.text(splitObs, margin + 2, obsY + 9);
+      }
     }
     // 4.12 Firma Oficial del Ministro y Sello Oficial
     const sigLineY = 222;
@@ -5261,7 +5224,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
   public loadingEditContenido: boolean = false;
   public editandoContenido: boolean = false;
   public contenidoEditado: string = "";
-
+  // ─── Edición de Contenido / Asunto ──────────────────────────────────────────
   public activarEdicionContenido(): void {
     this.editandoContenido = true;
     if (!this.contenidoEditado && this.activeDoc) {
@@ -5463,13 +5426,12 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
               ${numControl}
             </span>
           </div>
-          ${
-            asuntoDoc
-              ? `<div style="font-size: 0.78rem; color: #334155; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          ${asuntoDoc
+        ? `<div style="font-size: 0.78rem; color: #334155; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   <strong>Asunto:</strong> ${asuntoDoc}
                 </div>`
-              : ""
-          }
+        : ""
+      }
         </div>
 
         <!-- Input Textarea Elegante -->
@@ -6100,10 +6062,10 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     );
     return clas
       ? clas.nombre ||
-          clas.descripcion ||
-          clas.texto ||
-          clas.nombre_clasificacion ||
-          id
+      clas.descripcion ||
+      clas.texto ||
+      clas.nombre_clasificacion ||
+      id
       : id;
   }
 
@@ -6115,10 +6077,10 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     );
     return comp
       ? comp.nombre ||
-          comp.descripcion ||
-          comp.texto ||
-          comp.nombre_componente ||
-          id
+      comp.descripcion ||
+      comp.texto ||
+      comp.nombre_componente ||
+      id
       : id;
   }
 
@@ -6168,9 +6130,56 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
         this.loadingDetalleViaje = false;
         if (data && data.Cuerpo && data.Cuerpo.length > 0) {
           const detail = data.Cuerpo[0];
+          const prevViaje =
+            doc.viajes_descripcion ||
+            (doc._parsedViajesData ? doc._parsedViajesData : null);
+          const prevLugar =
+            doc.lugar ||
+            (doc._parsedViajesData && doc._parsedViajesData.lugar) ||
+            (this.activeDoc && this.activeDoc.lugar);
+
+          let detailLugar = detail.lugar || detail.Lugar || "";
+          if (!detailLugar && detail.sub_observacion) {
+            try {
+              const parsedSub =
+                typeof detail.sub_observacion === "object"
+                  ? detail.sub_observacion
+                  : this.robustJsonParse(detail.sub_observacion);
+              if (parsedSub && typeof parsedSub === "object") {
+                const inner =
+                  parsedSub.observacion &&
+                    typeof parsedSub.observacion === "object"
+                    ? parsedSub.observacion
+                    : parsedSub;
+                detailLugar =
+                  inner.lugar ||
+                  inner.Lugar ||
+                  inner.LUGAR ||
+                  inner.destino ||
+                  inner.sitio ||
+                  inner.ubicacion ||
+                  "";
+              }
+            } catch (_) { }
+          }
+          const finalLugar = detailLugar || prevLugar || "";
+
           Object.assign(doc, detail);
+          if (prevViaje && !doc.viajes_descripcion) {
+            doc.viajes_descripcion = prevViaje;
+          }
+          if (finalLugar) {
+            doc.lugar = finalLugar;
+          }
+
           if (this.activeDoc) {
             Object.assign(this.activeDoc, detail);
+            if (prevViaje && !this.activeDoc.viajes_descripcion) {
+              this.activeDoc.viajes_descripcion = prevViaje;
+            }
+            if (finalLugar) {
+              this.activeDoc.lugar = finalLugar;
+            }
             delete this.activeDoc._parsedViajesData;
           }
           this.changeDetector.markForCheck();
@@ -6256,7 +6265,41 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
     return s.toUpperCase();
   }
 
-  // ─── Métodos Auxiliares para OFICIOS ──────────────────────────────────────────
+  // ─── Métodos Auxiliares para OFICIOS Y ACTIVIDADES VARIAS ──────────────────
+  public getActividadUnidad(doc: any, viaje?: any): string {
+    if (viaje) {
+      const uViaje = viaje.unidad || viaje.dependencia || viaje.udep || "";
+      if (
+        uViaje &&
+        typeof uViaje === "string" &&
+        uViaje.trim() !== "" &&
+        uViaje.trim() !== "0"
+      ) {
+        return this.stripHtml(uViaje).toUpperCase().trim();
+      }
+    }
+    const fromDoc = this.getOficioUnidad(doc);
+    return fromDoc || "";
+  }
+
+  public getFormatoPeriodo(fechaInicio: any, fechaFin: any): string {
+    const fIni = fechaInicio ? this.formatNgbDate(fechaInicio) : "";
+    const fFin = fechaFin ? this.formatNgbDate(fechaFin) : "";
+    const hasIni = !!(fIni && fIni !== "No definida" && fIni !== "—");
+    const hasFin = !!(fFin && fFin !== "No definida" && fFin !== "—");
+
+    if (hasIni && hasFin) {
+      return `${fIni} AL ${fFin}`;
+    }
+    if (hasIni) {
+      return fIni;
+    }
+    if (hasFin) {
+      return `HASTA ${fFin}`;
+    }
+    return "NO ESPECIFICADA";
+  }
+
   public getOficioUnidad(doc: any): string {
     if (!doc) return "";
     const u =
@@ -6353,14 +6396,14 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       const res = JSON.parse(str);
       if (typeof res === "string") return this.robustJsonParse(res);
       return res;
-    } catch (e1) {}
+    } catch (e1) { }
 
     try {
       const sanitized = str.replace(/[\r\n\t]+/g, " ");
       const res = JSON.parse(sanitized);
       if (typeof res === "string") return this.robustJsonParse(res);
       return res;
-    } catch (e2) {}
+    } catch (e2) { }
 
     try {
       const fixedQuotes = str
@@ -6369,7 +6412,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       const res = JSON.parse(fixedQuotes);
       if (typeof res === "string") return this.robustJsonParse(res);
       return res;
-    } catch (e3) {}
+    } catch (e3) { }
 
     try {
       const extracted: any = {};
@@ -6385,6 +6428,20 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
         "opinionTexto",
         "recomendacion",
         "recomendacionDireccion",
+        "lugar",
+        "Lugar",
+        "LUGAR",
+        "destino",
+        "Destino",
+        "DESTINO",
+        "sitio",
+        "Sitio",
+        "ubicacion",
+        "Ubicacion",
+        "unidad",
+        "dependencia",
+        "sede",
+        "ciudad",
       ];
       for (const field of strFields) {
         const reg = new RegExp(
@@ -6430,7 +6487,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
         }
       }
       if (Object.keys(extracted).length > 0) return extracted;
-    } catch (e4) {}
+    } catch (e4) { }
 
     return null;
   }
@@ -6499,6 +6556,67 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
   public getViajesData(doc: any): any {
     if (!doc) return null;
     if (doc._parsedViajesData) {
+      if (!doc._parsedViajesData.lugar) {
+        let fallbackLugar =
+          doc.lugar ||
+          (doc as any).Lugar ||
+          (doc as any).destino ||
+          (doc as any).sitio ||
+          (doc as any).ubicacion ||
+          "";
+        if (
+          !fallbackLugar &&
+          (doc.sub_observacion ||
+            doc.observacion ||
+            doc.detalle ||
+            doc.subdocumento)
+        ) {
+          const cands = [
+            doc.sub_observacion,
+            doc.observacion,
+            doc.detalle,
+            doc.subdocumento,
+          ];
+          for (const cand of cands) {
+            if (cand) {
+              try {
+                const parsed =
+                  typeof cand === "object"
+                    ? cand
+                    : this.robustJsonParse(cand);
+                if (parsed && typeof parsed === "object") {
+                  const inner =
+                    parsed.observacion &&
+                      typeof parsed.observacion === "object"
+                      ? parsed.observacion
+                      : parsed;
+                  const found =
+                    inner.lugar ||
+                    inner.Lugar ||
+                    inner.LUGAR ||
+                    inner.destino ||
+                    inner.sitio ||
+                    inner.ubicacion;
+                  if (found) {
+                    fallbackLugar = found;
+                    break;
+                  }
+                }
+              } catch (_) { }
+            }
+          }
+        }
+        if (fallbackLugar) {
+          doc._parsedViajesData.lugar = this.limpiarValorFragmento(fallbackLugar);
+          doc.lugar = doc._parsedViajesData.lugar;
+          if (
+            this.activeDoc &&
+            (this.activeDoc.idd === doc.idd || this.activeDoc.numc === doc.numc)
+          ) {
+            this.activeDoc.lugar = doc._parsedViajesData.lugar;
+          }
+        }
+      }
       return doc._parsedViajesData;
     }
 
@@ -6508,6 +6626,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       doc.viajes ||
       doc.actividadesExt ||
       doc.actividades ||
+      doc.actividadesVarias ||
       doc.detallejson ||
       doc.detallefinaljson;
 
@@ -6531,6 +6650,9 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             cand.includes('"opinion"') ||
             cand.includes('"recomendacion"') ||
             cand.includes('"fechaLimiteRespuesta"') ||
+            cand.includes('"lugar"') ||
+            cand.includes('"dirigido"') ||
+            cand.includes('"unidad"') ||
             cand.includes("ACTIVIDADES VARIAS") ||
             cand.includes("actividades varias"))
         ) {
@@ -6540,17 +6662,80 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (!raw && doc.actividadesVarias) {
+      raw = doc.actividadesVarias;
+    }
+    if (!raw && typeof doc.observacion === "object") {
+      raw = doc.observacion;
+    }
+    if (!raw && typeof doc.subdocumento === "object") {
+      raw = doc.subdocumento;
+    }
+    if (!raw && typeof doc.detalle === "object") {
+      raw = doc.detalle;
+    }
+
     if (raw) {
       try {
-        let data = this.robustJsonParse(raw);
+        let data =
+          typeof raw === "object" ? { ...raw } : this.robustJsonParse(raw);
         if (Array.isArray(data) && data.length > 0) {
           data = data[0];
         }
         if (data && typeof data === "object") {
           if (data.observacion) {
-            let obs = this.robustJsonParse(data.observacion);
+            let obs =
+              typeof data.observacion === "object"
+                ? data.observacion
+                : this.robustJsonParse(data.observacion);
             if (obs && typeof obs === "object") {
-              data = obs;
+              data = { ...data, ...obs };
+            }
+          }
+
+          // Merge complementario desde doc.sub_observacion, doc.observacion, etc. para asegurar datos actualizados
+          const altSources = [
+            doc.sub_observacion,
+            doc.observacion,
+            doc.detalle,
+            doc.subdocumento,
+          ];
+          for (const alt of altSources) {
+            if (alt && alt !== raw) {
+              try {
+                const altParsed =
+                  typeof alt === "object" ? alt : this.robustJsonParse(alt);
+                if (altParsed && typeof altParsed === "object") {
+                  const inner =
+                    altParsed.observacion &&
+                      typeof altParsed.observacion === "object"
+                      ? altParsed.observacion
+                      : altParsed;
+                  data = { ...inner, ...data };
+                  if (!data.lugar) {
+                    data.lugar =
+                      inner.lugar ||
+                      inner.Lugar ||
+                      inner.LUGAR ||
+                      inner.destino ||
+                      inner.sitio ||
+                      inner.ubicacion ||
+                      "";
+                  }
+                  if (!data.dirigido) data.dirigido = inner.dirigido || "";
+                  if (!data.solicitud)
+                    data.solicitud = inner.solicitud || inner.motivo || "";
+                  if (!data.opinion) data.opinion = inner.opinion || "";
+                  if (!data.opinionDe) data.opinionDe = inner.opinionDe || "";
+                  if (!data.recomendacion)
+                    data.recomendacion = inner.recomendacion || "";
+                  if (!data.fechaLimiteRespuesta)
+                    data.fechaLimiteRespuesta =
+                      inner.fechaLimiteRespuesta ||
+                      inner.fechaConfirmacion ||
+                      null;
+                }
+              } catch (_) { }
             }
           }
 
@@ -6569,7 +6754,9 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             data.solicitud ||
             data.opinionDe ||
             data.opinion ||
-            data.recomendacion
+            data.recomendacion ||
+            data.lugar ||
+            doc.lugar
           ) {
             data.tdoc = data.tdoc || doc.tdoc || "ACTIVIDAD VARIA";
             data.tipo = data.tipo || doc.tdoc || "ACTIVIDAD VARIA";
@@ -6580,6 +6767,23 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
               data.motivo || data.solicitud || "",
             );
             data.dirigido = this.limpiarValorFragmento(data.dirigido || "");
+            data.lugar = this.limpiarValorFragmento(
+              data.lugar ||
+              data.Lugar ||
+              data.LUGAR ||
+              data.destino ||
+              data.Destino ||
+              data.sitio ||
+              data.ubicacion ||
+              data.Ubicacion ||
+              doc.lugar ||
+              (doc as any).Lugar ||
+              (this.activeDoc && this.activeDoc.lugar) ||
+              "",
+            );
+            data.unidad = this.limpiarValorFragmento(
+              data.unidad || data.dependencia || "",
+            );
             data.opinionDe = this.limpiarValorFragmento(
               data.opinionDe || data.opinion_de || "",
             );
@@ -6594,6 +6798,30 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             data.pais = this.limpiarValorFragmento(data.pais || "");
             data.motivo = this.limpiarValorFragmento(data.motivo || "");
             data.dirigido = this.limpiarValorFragmento(data.dirigido || "");
+            data.lugar = this.limpiarValorFragmento(
+              data.lugar ||
+              data.Lugar ||
+              data.LUGAR ||
+              data.destino ||
+              data.Destino ||
+              data.sitio ||
+              data.ubicacion ||
+              data.Ubicacion ||
+              doc.lugar ||
+              (doc as any).Lugar ||
+              (this.activeDoc && this.activeDoc.lugar) ||
+              "",
+            );
+          }
+
+          if (data.lugar) {
+            doc.lugar = data.lugar;
+            if (
+              this.activeDoc &&
+              (this.activeDoc.idd === doc.idd || this.activeDoc.numc === doc.numc)
+            ) {
+              this.activeDoc.lugar = data.lugar;
+            }
           }
 
           doc._parsedViajesData = data;
@@ -7101,7 +7329,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             carpeta.id === "RECLAMOS"
               ? 6
               : carpeta.id === "ACTIVIDADES_EN_EL_EXTERIOR" ||
-                  carpeta.id === "OFICIOS"
+                carpeta.id === "OFICIOS"
                 ? 2
                 : carpeta.id === "CUADRO_DECISORIO"
                   ? 17
