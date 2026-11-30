@@ -51,6 +51,7 @@ export interface JwtUserData {
   userLogin?: string;
   userCedula?: string;
   userCargo?: string;
+  perfil?: string;
 }
 
 export interface PdfAction {
@@ -144,13 +145,14 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public loadingPdf = false;
   public actionExecuting = false;
   public analyzingDocument = false;
-  public showEliminados = false;
+  public showEliminados = true;
 
   /* ── Orden de Mérito (Ascenso en modos de Revisión) ──── */
   public hasUnsavedMeritOrder = false;
   public savingMeritOrder = false;
   public dragCaseIndex: number | null = null;
   public dragOverCaseIndex: number | null = null;
+  public isPromptingMeritChange = false;
 
   public get isAscensoDoc(): boolean {
     const asunto = (this.activeDoc?.asunto || this.activeDoc?.tipo || "")
@@ -182,6 +184,24 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       this.isMeritEditableProfile &&
       this.validCases.length > 1
     );
+  }
+
+  public get canDeleteCase(): boolean {
+    const cargo = (this.jwtData?.userCargo || "").trim().toUpperCase();
+    const role = (this.jwtData?.userRole || "").trim().toUpperCase();
+    const perfil = (
+      this.jwtData?.perfil ||
+      sessionStorage.getItem("perfil") ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    const esMinistroPerfil =
+      this.isMinistro ||
+      cargo.includes("MINISTRO") ||
+      role.includes("MINISTRO") ||
+      perfil.includes("MINISTRO");
+    return this.canOrderMerit && esMinistroPerfil;
   }
 
   public get validCases() {
@@ -3481,7 +3501,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
             cedula: o.cedula,
             nombres_apellidos: o.nombre,
             nombres: o.nombre,
-            grado: o.cargo || "S/G",
+            grado: o.cargo && o.cargo !== "S/G" ? o.cargo : "",
             componente: o.componente || "S/C",
             cargo: o.cargo,
             estadoSincronizacion: "nuevo",
@@ -3846,8 +3866,11 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.applyMeritOrder(reordered);
   }
 
-  public onCaseOrderInputChange(fromIndex: number, event: Event): void {
-    if (!this.canOrderMerit) return;
+  public async onCaseOrderInputChange(
+    fromIndex: number,
+    event: Event,
+  ): Promise<void> {
+    if (!this.canOrderMerit || this.isPromptingMeritChange) return;
     const input = event.target as HTMLInputElement;
     const list = [...this.validCases];
     if (list[fromIndex]?.fijado) {
@@ -3885,8 +3908,58 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       this.showPromocionOrderWarning(check.reason!);
       return;
     }
-    input.value = String(clamped);
-    this.applyMeritOrder(reordered);
+
+    const militar = list[fromIndex];
+    const militarNombre = (
+      militar?.nombres_apellidos ||
+      (militar?.nombres ? `${militar.nombres} ${militar.apellidos || ""}` : "") ||
+      militar?.nombre ||
+      "el militar"
+    )
+      .trim()
+      .toUpperCase();
+
+    this.isPromptingMeritChange = true;
+    try {
+      const confirm = await Swal.fire({
+        title: "¿Está seguro de realizar dicho cambio?",
+        html: `¿Desea cambiar el orden de mérito de <strong>${militarNombre}</strong> de la posición <strong>${fromIndex + 1}</strong> a la posición <strong>${clamped}</strong>?`,
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonText: "Sí, cambiar",
+        cancelButtonText: "Cancelar",
+        confirmButtonColor: "#5eaaa8",
+        cancelButtonColor: "#e07a5f",
+        reverseButtons: true,
+      });
+
+      if (!confirm.isConfirmed) {
+        input.value = String(fromIndex + 1);
+        return;
+      }
+
+      input.value = String(clamped);
+      this.applyMeritOrder(reordered);
+      this.cdr.detectChanges();
+    } finally {
+      this.isPromptingMeritChange = false;
+    }
+  }
+
+  public onCaseOrderInputEnter(fromIndex: number, event: any): void {
+    if (event) {
+      if (typeof event.preventDefault === "function") {
+        event.preventDefault();
+      }
+      if (typeof event.stopPropagation === "function") {
+        event.stopPropagation();
+      }
+    }
+    const input = event?.target as HTMLInputElement;
+    if (input && typeof input.blur === "function") {
+      input.blur();
+    }
+    this.onCaseOrderInputChange(fromIndex, event);
   }
 
   public async saveMeritOrder(): Promise<void> {
@@ -3896,6 +3969,174 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     await this.saveDocumentState(false);
     this.savingMeritOrder = false;
     this.cdr.detectChanges();
+  }
+
+  public async eliminarCaso(index: number): Promise<void> {
+    if (!this.canDeleteCase) return;
+    if (index < 0 || index >= this.validCases.length) return;
+    const caso = this.validCases[index];
+    if (!caso) return;
+
+    const militarNombre = (
+      caso.nombres_apellidos ||
+      (caso.nombres ? `${caso.nombres} ${caso.apellidos || ""}` : "") ||
+      caso.nombre ||
+      "el militar"
+    )
+      .trim()
+      .toUpperCase();
+
+    const confirm = await Swal.fire({
+      title: "¿Está seguro de eliminar este registro?",
+      html: `¿Desea eliminar a <strong>${militarNombre}</strong> del documento y moverlo al Historial?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Sí, eliminar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#e07a5f",
+      cancelButtonColor: "#6c757d",
+      reverseButtons: true,
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    // Guardar posición previa para que si se restaura regrese a su lugar
+    caso._ordenPrevio = caso.orden ?? index + 1;
+
+    // 1. Marcar como eliminado y desfijar
+    caso.estadoSincronizacion = "eliminado";
+    caso.fijado = false;
+
+    const cleanCedula = this.normalizeCedula(
+      caso.cedula || caso.persona?.cedula || ""
+    );
+
+    if (Array.isArray(this.activeDoc.documentos)) {
+      const docItem = this.activeDoc.documentos.find(
+        (d: any) =>
+          this.normalizeCedula(d.cedula || d.persona?.cedula || "") ===
+          cleanCedula
+      );
+      if (docItem) {
+        docItem._ordenPrevio = caso._ordenPrevio;
+        docItem.estadoSincronizacion = "eliminado";
+        docItem.fijado = false;
+      }
+    }
+    if (Array.isArray(this.activeDoc.mergedDocumentos)) {
+      const mergedItem = this.activeDoc.mergedDocumentos.find(
+        (d: any) =>
+          this.normalizeCedula(d.cedula || d.persona?.cedula || "") ===
+          cleanCedula
+      );
+      if (mergedItem) {
+        mergedItem._ordenPrevio = caso._ordenPrevio;
+        mergedItem.estadoSincronizacion = "eliminado";
+        mergedItem.fijado = false;
+      }
+    }
+
+    // 2. Re-ordenar y renumerar los casos válidos restantes (1..N) y reconstruir el documento
+    const remainingValid = this.validCases;
+    this.applyMeritOrder(remainingValid);
+
+    // 3. Mostrar y desplegar la sección de Historial
+    this.showEliminados = true;
+    this.hasUnsavedMeritOrder = true;
+    this.updateCanvasData();
+    this.cdr.detectChanges();
+
+    Swal.fire({
+      icon: "success",
+      title: "Registro eliminado",
+      text: `${militarNombre} ha sido eliminado del documento y movido al Historial.`,
+      timer: 2000,
+      showConfirmButton: false,
+    });
+  }
+
+  public async restaurarCaso(caso: any): Promise<void> {
+    if (!this.canDeleteCase) return;
+    if (!caso) return;
+    const militarNombre = (
+      caso.nombres_apellidos ||
+      (caso.nombres ? `${caso.nombres} ${caso.apellidos || ""}` : "") ||
+      caso.nombre ||
+      "el militar"
+    )
+      .trim()
+      .toUpperCase();
+
+    const confirm = await Swal.fire({
+      title: "¿Desea restaurar este registro?",
+      html: `¿Desea restaurar a <strong>${militarNombre}</strong> a la lista de ascendidos y al documento?`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Sí, restaurar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#2dce89",
+      cancelButtonColor: "#6c757d",
+      reverseButtons: true,
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    caso.estadoSincronizacion = "sin alteraciones";
+    if (caso._ordenPrevio !== undefined) {
+      caso.orden = caso._ordenPrevio;
+    }
+    const cleanCedula = this.normalizeCedula(
+      caso.cedula || caso.persona?.cedula || ""
+    );
+
+    if (Array.isArray(this.activeDoc.documentos)) {
+      const docItem = this.activeDoc.documentos.find(
+        (d: any) =>
+          this.normalizeCedula(d.cedula || d.persona?.cedula || "") ===
+          cleanCedula
+      );
+      if (docItem) {
+        docItem.estadoSincronizacion = "sin alteraciones";
+        if (docItem._ordenPrevio !== undefined) {
+          docItem.orden = docItem._ordenPrevio;
+        }
+      }
+    }
+    if (Array.isArray(this.activeDoc.mergedDocumentos)) {
+      const mergedItem = this.activeDoc.mergedDocumentos.find(
+        (d: any) =>
+          this.normalizeCedula(d.cedula || d.persona?.cedula || "") ===
+          cleanCedula
+      );
+      if (mergedItem) {
+        mergedItem.estadoSincronizacion = "sin alteraciones";
+        if (mergedItem._ordenPrevio !== undefined) {
+          mergedItem.orden = mergedItem._ordenPrevio;
+        }
+      }
+    }
+
+    // Ordenar los casos válidos respetando la posición original asignada
+    const validList = [...this.validCases];
+    validList.sort((a, b) => {
+      const ordA = Number(a.orden ?? a.orden_merito ?? 9999);
+      const ordB = Number(b.orden ?? b.orden_merito ?? 9999);
+      return ordA - ordB;
+    });
+
+    this.applyMeritOrder(validList);
+
+    this.hasUnsavedMeritOrder = true;
+    this.updateCanvasData();
+    this.cdr.detectChanges();
+
+    Swal.fire({
+      icon: "success",
+      title: "Registro restaurado",
+      text: `${militarNombre} ha sido reintegrado a la lista y al documento.`,
+      timer: 2000,
+      showConfirmButton: false,
+    });
   }
 
   private applyMeritOrder(reorderedValid: any[]): void {
@@ -3940,14 +4181,22 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       });
     }
 
-    // 4. Sincronizar directamente el HTML del lienzo con el nuevo orden de todos los militares
-    this.syncFromCanvas();
-    const currentHtml = this.activeDoc["_pageCasesHtml_0"];
-    if (currentHtml && currentHtml.trim().length > 0) {
-      this.activeDoc["_pageCasesHtml_0"] = this.reorderCasesHtmlByMerit(
-        currentHtml,
-        reorderedValid,
-      );
+    // 4. Sincronizar directamente el HTML del lienzo con el nuevo orden de los militares válidos exclusivamente
+    if (this.isAscensoDoc && reorderedValid && reorderedValid.length > 0) {
+      // Para documentos de ascenso, reconstruir la tabla canónica con los casos válidos exclusivamente
+      this.activeDoc["_pageCasesHtml_0"] = this.buildAscensoTableHtml(reorderedValid);
+    } else {
+      let currentHtml = this.activeDoc["_pageCasesHtml_0"];
+      if (!currentHtml || currentHtml.trim().length === 0) {
+        this.syncFromCanvas();
+        currentHtml = this.activeDoc["_pageCasesHtml_0"];
+      }
+      if (currentHtml && currentHtml.trim().length > 0) {
+        this.activeDoc["_pageCasesHtml_0"] = this.reorderCasesHtmlByMerit(
+          currentHtml,
+          reorderedValid,
+        );
+      }
     }
 
     this.hasUnsavedMeritOrder = true;
@@ -3962,7 +4211,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   }
 
   private buildAscensoTableHtml(cases: any[]): string {
-    if (!Array.isArray(cases) || cases.length <= 1) return "";
+    if (!Array.isArray(cases) || cases.length === 0) return "";
     const rows = cases
       .map((persona: any, idx: number) => {
         const rawOrden = Number(persona.orden ?? persona.orden_merito);
@@ -4016,19 +4265,26 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           const text = row.textContent || "";
           const digitTokens = text.match(/\d[\d\.]{4,}/g) || [];
           let matchedRank: number | null = null;
+          let isMilitaryRow = false;
           for (const token of digitTokens) {
             const clean = token.replace(/\D/g, "");
-            if (orderRank.has(clean)) {
-              matchedRank = orderRank.get(clean) as number;
-              break;
+            if (clean.length >= 6) {
+              isMilitaryRow = true;
+              if (orderRank.has(clean)) {
+                matchedRank = orderRank.get(clean) as number;
+                break;
+              }
             }
           }
           if (matchedRank !== null && row.parentElement) {
             matchedRows.push({ rank: matchedRank, row, parent: row.parentElement });
+          } else if (isMilitaryRow) {
+            // Si la fila tiene una cédula de militar eliminado -> remover del documento
+            row.remove();
           }
         });
 
-        if (matchedRows.length > 1) {
+        if (matchedRows.length > 0) {
           matchedRows.sort((a, b) => a.rank - b.rank);
           const parentContainer = matchedRows[0].parent;
           matchedRows.forEach((item, i) => {
@@ -4044,7 +4300,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
       // Caso B: Párrafos tradicionales
       const children = Array.from(root.children) as HTMLElement[];
-      if (children.length === 0) return html;
+      if (children.length === 0) return root.innerHTML;
 
       const slots: number[] = [];
       const matchedElements: Array<{ rank: number; el: HTMLElement }> = [];
@@ -4053,28 +4309,36 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         const text = el.textContent || "";
         const digitTokens = text.match(/\d[\d\.]{4,}/g) || [];
         let matchedRank: number | null = null;
+        let isMilitaryEl = false;
 
         for (const token of digitTokens) {
           const clean = token.replace(/\D/g, "");
-          if (orderRank.has(clean)) {
-            matchedRank = orderRank.get(clean) as number;
-            break;
+          if (clean.length >= 6) {
+            isMilitaryEl = true;
+            if (orderRank.has(clean)) {
+              matchedRank = orderRank.get(clean) as number;
+              break;
+            }
           }
         }
 
         if (matchedRank !== null) {
           slots.push(idx);
           matchedElements.push({ rank: matchedRank, el });
+        } else if (isMilitaryEl) {
+          el.remove();
         }
       });
 
-      if (matchedElements.length <= 1) return html;
+      if (matchedElements.length === 0) return root.innerHTML;
 
       matchedElements.sort((a, b) => a.rank - b.rank);
 
-      const reorderedChildren = [...children];
+      const reorderedChildren = Array.from(root.children) as HTMLElement[];
       slots.forEach((slotIdx, i) => {
-        reorderedChildren[slotIdx] = matchedElements[i].el;
+        if (slotIdx < reorderedChildren.length && matchedElements[i]) {
+          reorderedChildren[slotIdx] = matchedElements[i].el;
+        }
       });
 
       root.innerHTML = "";
@@ -4082,6 +4346,132 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       return root.innerHTML;
     } catch (e) {
       console.error("Error reordenando HTML por orden de mérito:", e);
+      return html;
+    }
+  }
+
+
+  private removeCaseFromDocumentHtml(html: string, cedula: string): string {
+    if (!html || !cedula) return html;
+    try {
+      const cleanTargetCedula = this.normalizeCedula(cedula);
+      if (!cleanTargetCedula) return html;
+
+      const parser = new DOMParser();
+      const parsed = parser.parseFromString(
+        `<div id="tpv-merit-root">${html}</div>`,
+        "text/html"
+      );
+      const root = parsed.getElementById("tpv-merit-root");
+      if (!root) return html;
+
+      // 1. Caso Tabla (filas <tr>)
+      const tableRows = Array.from(root.querySelectorAll("table tr")) as HTMLTableRowElement[];
+      let foundInTable = false;
+      if (tableRows.length > 0) {
+        tableRows.forEach((row) => {
+          const text = row.textContent || "";
+          const digitTokens = text.match(/\d[\d\.]{4,}/g) || [];
+          for (const token of digitTokens) {
+            if (token.replace(/\D/g, "") === cleanTargetCedula) {
+              row.remove();
+              foundInTable = true;
+              break;
+            }
+          }
+        });
+
+        if (foundInTable) {
+          const remainingRows = Array.from(root.querySelectorAll("table tr")) as HTMLTableRowElement[];
+          remainingRows.forEach((row, i) => {
+            const firstCell = row.querySelector("td, th");
+            if (firstCell && /^\s*\d+\.?\s*$/.test(firstCell.textContent || "")) {
+              firstCell.textContent = `${i + 1}.`;
+            }
+          });
+          return root.innerHTML;
+        }
+      }
+
+      // 2. Caso elementos párrafo o div
+      const children = Array.from(root.children) as HTMLElement[];
+      children.forEach((el) => {
+        const text = el.textContent || "";
+        const digitTokens = text.match(/\d[\d\.]{4,}/g) || [];
+        for (const token of digitTokens) {
+          if (token.replace(/\D/g, "") === cleanTargetCedula) {
+            el.remove();
+            break;
+          }
+        }
+      });
+
+      return root.innerHTML;
+    } catch (e) {
+      console.error("Error al eliminar caso del HTML del documento:", e);
+      return html;
+    }
+  }
+
+  private addOrRestoreCaseInDocumentHtml(
+    html: string,
+    caso: any,
+    orden: number
+  ): string {
+    if (!html || !caso) return html;
+    try {
+      const cleanTargetCedula = this.normalizeCedula(
+        caso.cedula || caso.persona?.cedula || ""
+      );
+      if (!cleanTargetCedula) return html;
+
+      const parser = new DOMParser();
+      const parsed = parser.parseFromString(
+        `<div id="tpv-merit-root">${html}</div>`,
+        "text/html"
+      );
+      const root = parsed.getElementById("tpv-merit-root");
+      if (!root) return html;
+
+      const allText = root.textContent || "";
+      const digitTokens = allText.match(/\d[\d\.]{4,}/g) || [];
+      const alreadyExists = digitTokens.some(
+        (t) => t.replace(/\D/g, "") === cleanTargetCedula
+      );
+      if (alreadyExists) return html;
+
+      const tbody =
+        root.querySelector("table tbody") || root.querySelector("table");
+      const nombreCompleto = (
+        caso.nombres_apellidos ||
+        `${caso.nombres || ""} ${caso.apellidos || ""}`
+      )
+        .trim()
+        .toUpperCase();
+      const cedulaFormateada = this.formatCedulaConPuntoFinal(caso.cedula);
+
+      if (tbody) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td style="border: none; width: 1%; white-space: nowrap; padding: 2pt 0.3in 2pt 0; vertical-align: top; text-align: left;">${orden}.</td>
+          <td style="border: none; padding: 2pt 12pt 2pt 0; vertical-align: top; text-align: left;">${nombreCompleto}</td>
+          <td style="border: none; width: 1%; white-space: nowrap; padding: 2pt 0; vertical-align: top; text-align: right;">${cedulaFormateada}</td>
+        `;
+        tbody.appendChild(tr);
+        return root.innerHTML;
+      }
+
+      const p = document.createElement("p");
+      p.style.textIndent = "0";
+      p.style.marginLeft = "40px";
+      p.style.marginTop = "0";
+      p.style.marginBottom = "6pt";
+      p.innerHTML = `- ${caso.grado || "Ciudadano(a)"} <strong>${nombreCompleto}</strong>, C.I. N° <strong>${cedulaFormateada}</strong>`;
+      root.appendChild(p);
+
+      return root.innerHTML;
+    } catch (e) {
+      console.error("Error al restaurar caso en HTML del documento:", e);
       return html;
     }
   }
