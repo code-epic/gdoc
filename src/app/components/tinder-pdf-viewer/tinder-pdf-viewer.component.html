@@ -211,7 +211,7 @@
               </div>
             </div>
             <div class="tpv-merit-hint" *ngIf="isAprobadorMode">
-              Toque <strong>↑ ↓</strong>, el número o <strong>Fijar</strong> para bloquear una posición. Solo editable dentro de la misma promoción.
+              Modifique el número en el recuadro o use <strong>Fijar</strong> para bloquear una posición. Solo editable dentro de la misma promoción.
             </div>
             <button type="button"
                     class="tpv-merit-save-btn"
@@ -242,7 +242,7 @@
                    (drop)="onCaseDrop($event, i)"
                    (dragend)="onCaseDragEnd()"
                    (click)="obtenerWFD(caso)">
-                <!-- Controles de Orden de Mérito -->
+                <!-- Controles de Orden de Mérito (Solo recuadro de número) -->
                 <div class="ei-merit-controls"
                      [class.aprobador-ipad-controls]="isAprobadorMode"
                      *ngIf="canOrderMerit"
@@ -260,35 +260,9 @@
                          [value]="i + 1"
                          min="1"
                          [max]="validCases.length"
+                         (keydown.enter)="onCaseOrderInputEnter(i, $event)"
                          (change)="onCaseOrderInputChange(i, $event)"
-                         (keydown.enter)="$any($event.target).blur()"
                          [title]="caso.fijado ? 'Posición fijada (desfije para editar)' : 'Posición en orden de mérito'">
-                  <div class="ei-merit-arrows">
-                    <button type="button"
-                            class="ei-merit-btn"
-                            [disabled]="!canMoveCase(i, -1)"
-                            (click)="moveCaseOrder(i, -1)"
-                            title="Subir orden de mérito">
-                      <i class="fas" [ngClass]="isAprobadorMode ? 'fa-arrow-up' : 'fa-chevron-up'"></i>
-                      <span *ngIf="isAprobadorMode">Subir</span>
-                    </button>
-                    <button type="button"
-                            class="ei-merit-btn"
-                            [disabled]="!canMoveCase(i, 1)"
-                            (click)="moveCaseOrder(i, 1)"
-                            title="Bajar orden de mérito">
-                      <i class="fas" [ngClass]="isAprobadorMode ? 'fa-arrow-down' : 'fa-chevron-down'"></i>
-                      <span *ngIf="isAprobadorMode">Bajar</span>
-                    </button>
-                  </div>
-                  <button type="button"
-                          class="ei-pin-btn"
-                          [class.is-pinned]="!!caso.fijado"
-                          (click)="togglePinCase(i)"
-                          [title]="caso.fijado ? 'Desfijar esta posición' : 'Fijar en esta posición (no se moverá al reordenar otros)'">
-                    <i class="fas fa-thumbtack"></i>
-                    <span *ngIf="isAprobadorMode">{{ caso.fijado ? 'Fijado' : 'Fijar' }}</span>
-                  </button>
                 </div>
                 <div class="ei-avatar d-flex align-items-center justify-content-center" style="position: relative; overflow: hidden; border-radius: 50%; cursor: zoom-in;" (click)="verFotoAmpliada(caso.cedula || ''); $event.stopPropagation()">
                   <img [src]="fotosCasos[caso.cedula || '']" 
@@ -300,7 +274,11 @@
                 <div class="ei-content">
                   <div class="ei-name">{{ (caso.nombres_apellidos || caso.nombres + ' ' + caso.apellidos) | uppercase }}</div>
                   <div class="ei-details">
-                    C.I: {{ caso.cedula }} <span style="margin: 0 4px; opacity: 0.5;">|</span> <span style="color: rgba(255,255,255,0.85);">{{ caso.grado || 'S/G' }}</span>
+                    C.I: {{ caso.cedula }}
+                    <ng-container *ngIf="caso.grado && caso.grado !== 'S/G'">
+                      <span style="margin: 0 4px; opacity: 0.5;">|</span>
+                      <span style="color: rgba(255,255,255,0.85);">{{ caso.grado }}</span>
+                    </ng-container>
                     <ng-container *ngIf="isAscensoDoc">
                       <span style="margin: 0 4px; opacity: 0.5;">|</span>
                       <span *ngIf="getPromocionYear(caso) as promoYear; else promDesconocida" style="color: #ffd166; font-weight: 600;">Prom. {{ promoYear }}</span>
@@ -324,19 +302,40 @@
                     </span>
                   </div>
                 </div>
-                <div class="ei-actions" *ngIf="caso.digital || caso.anom">
-                  <button type="button" class="ei-view-details-btn" title="Ver Detalles y PDF">
+                <!-- Acción a la derecha: Botón de Fijar el Registro y Botón de Eliminar -->
+                <div class="ei-actions" (click)="$event.stopPropagation()">
+                  <button type="button"
+                          *ngIf="canOrderMerit"
+                          class="ei-pin-btn"
+                          [class.is-pinned]="!!caso.fijado"
+                          (click)="togglePinCase(i)"
+                          [title]="caso.fijado ? 'Desfijar esta posición' : 'Fijar el registro en esta posición (no se moverá al reordenar otros)'">
+                    <i class="fas fa-thumbtack"></i>
+                    <span *ngIf="isAprobadorMode">{{ caso.fijado ? 'Fijado' : 'Fijar' }}</span>
+                  </button>
+                  <button type="button"
+                          *ngIf="canDeleteCase"
+                          class="ei-delete-btn"
+                          (click)="eliminarCaso(i)"
+                          title="Eliminar del documento y mover a Historial">
+                    <i class="fas fa-trash-alt"></i>
+                    <span *ngIf="isAprobadorMode">Eliminar</span>
+                  </button>
+                  <button type="button" 
+                          *ngIf="!canOrderMerit && (caso.digital || caso.anom)" 
+                          class="ei-view-details-btn" 
+                          title="Ver Detalles y PDF">
                     <i class="fas fa-eye"></i>
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- Carpeta de Eliminados -->
+            <!-- Carpeta / Lista de Historial -->
             <div class="tpv-eliminados-folder" *ngIf="eliminadoCases.length > 0">
               <div class="folder-header" (click)="showEliminados = !showEliminados">
-                <i class="fas" [ngClass]="showEliminados ? 'fa-folder-open text-warning' : 'fa-folder text-warning'"></i>
-                <span>Casos Eliminados ({{ eliminadoCases.length }})</span>
+                <i class="fas fa-history text-warning"></i>
+                <span>Historial ({{ eliminadoCases.length }})</span>
                 <i class="fas" [ngClass]="showEliminados ? 'fa-chevron-up' : 'fa-chevron-down'" style="margin-left: auto; font-size: 0.8rem;"></i>
               </div>
               <div class="folder-content" *ngIf="showEliminados">
@@ -354,7 +353,11 @@
                     <div class="ei-content">
                       <div class="ei-name">{{ (caso.nombres_apellidos || caso.nombres + ' ' + caso.apellidos) | uppercase }}</div>
                       <div class="ei-details">
-                        C.I: {{ caso.cedula }} <span style="margin: 0 4px; opacity: 0.5;">|</span> <span style="color: rgba(255,255,255,0.85);">{{ caso.grado || 'S/G' }}</span>
+                        C.I: {{ caso.cedula }}
+                        <ng-container *ngIf="caso.grado && caso.grado !== 'S/G'">
+                          <span style="margin: 0 4px; opacity: 0.5;">|</span>
+                          <span style="color: rgba(255,255,255,0.85);">{{ caso.grado }}</span>
+                        </ng-container>
                       </div>
                       <div class="ei-details" style="font-size: 0.75rem;" *ngIf="caso.cargo && caso.cargo !== caso.grado">
                         {{ caso.cargo }}
@@ -369,6 +372,15 @@
                           {{ caso.estadoSincronizacion | uppercase }}
                         </span>
                       </div>
+                    </div>
+                    <div class="ei-actions" (click)="$event.stopPropagation()" *ngIf="canDeleteCase">
+                      <button type="button" 
+                              class="ei-restore-btn" 
+                              (click)="restaurarCaso(caso)" 
+                              title="Restaurar a la lista de ascendidos y al documento">
+                        <i class="fas fa-undo"></i>
+                        <span *ngIf="isAprobadorMode">Restaurar</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -391,7 +403,11 @@
                 <div class="ei-content">
                   <div class="ei-name">{{ (activeDoc.nombres_apellidos || activeDoc.nombres + ' ' + activeDoc.apellidos) | uppercase }}</div>
                   <div class="ei-details">
-                    C.I: {{ activeDoc.cedula }} <span style="margin: 0 4px; opacity: 0.5;">|</span> <span style="color: rgba(255,255,255,0.85);">{{ activeDoc.grado || 'S/G' }}</span>
+                    C.I: {{ activeDoc.cedula }}
+                    <ng-container *ngIf="activeDoc.grado && activeDoc.grado !== 'S/G'">
+                      <span style="margin: 0 4px; opacity: 0.5;">|</span>
+                      <span style="color: rgba(255,255,255,0.85);">{{ activeDoc.grado }}</span>
+                    </ng-container>
                   </div>
                   <div class="ei-details" style="font-size: 0.75rem;" *ngIf="activeDoc.cargo && activeDoc.cargo !== activeDoc.grado">
                     {{ activeDoc.cargo }}
@@ -634,8 +650,15 @@
           <div class="tpv-case-badge-title">Expediente Seleccionado:</div>
           <div class="tpv-case-badge-name">{{ (selectedCase.nombres_apellidos || selectedCase.nombres + ' ' + selectedCase.apellidos) | uppercase }}</div>
           <div class="tpv-case-badge-meta">
-            <i class="fas fa-id-card mr-1"></i> C.I: {{ selectedCase.cedula }} &bull; 
-            <i class="fas fa-graduation-cap mr-1"></i> {{ selectedCase.grado || 'S/G' }} - {{ selectedCase.componente || 'S/C' }}
+            <i class="fas fa-id-card mr-1"></i> C.I: {{ selectedCase.cedula }}
+            <ng-container *ngIf="selectedCase.grado && selectedCase.grado !== 'S/G'">
+              &bull; <i class="fas fa-graduation-cap mr-1"></i> {{ selectedCase.grado }}
+            </ng-container>
+            <ng-container *ngIf="selectedCase.componente && selectedCase.componente !== 'S/C'">
+              <span *ngIf="selectedCase.grado && selectedCase.grado !== 'S/G'"> - </span>
+              <span *ngIf="!selectedCase.grado || selectedCase.grado === 'S/G'"> &bull; </span>
+              {{ selectedCase.componente }}
+            </ng-container>
           </div>
         </div>
       </div>

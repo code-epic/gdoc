@@ -253,7 +253,7 @@ export class MinisterialComponent implements OnInit {
     if (ruta != undefined) {
       try {
         this.original = this.rutaActiva.snapshot.params.id;
-        let elemento = JSON.parse(atob(this.original));
+        let elemento = JSON.parse(this.utilService.decodeBase64(this.original));
         this.doc = elemento.objeto;
 
         console.log(this.doc);
@@ -410,7 +410,9 @@ export class MinisterialComponent implements OnInit {
 
         if (data.Cuerpo != undefined && data.Cuerpo.length > 0) {
           this.SubDocumento = data.Cuerpo[0];
-          this.original = btoa(JSON.stringify(data.Cuerpo[0]));
+          this.original = this.utilService.encodeBase64(
+            JSON.stringify(data.Cuerpo[0]),
+          );
           this.originalSubDocumento = JSON.parse(
             JSON.stringify(data.Cuerpo[0]),
           );

@@ -195,12 +195,12 @@
               <div class="col-md-2 text-right font-weight-bold text-muted" style="font-size: 0.85rem;">
                 <div class="d-flex justify-content-end align-items-center" style="gap: 10px;">
                   <div class="filter-control-wrapper">
-                    <select class="custom-select custom-select-sm" [(ngModel)]="xyear" (change)="seleccionNavegacion(1)" style="width: auto;">
+                    <select class="custom-select custom-select-sm" [(ngModel)]="xyear" (change)="seleccionNavegacion(2)" style="width: auto;">
                       <option *ngFor="let e of lstYear;" [value]="e.id">{{e.year}}</option>
                     </select>
                   </div>
                   <div class="filter-control-wrapper">
-                    <select class="custom-select custom-select-sm" [(ngModel)]="xmeses" (change)="seleccionNavegacion(1)" style="width: auto;">
+                    <select class="custom-select custom-select-sm" [(ngModel)]="xmeses" (change)="seleccionNavegacion(2)" style="width: auto;">
                       <option *ngFor="let e of lstMeses;" [value]="e.id">{{e.mes}}</option>
                     </select>
                   </div>
@@ -232,6 +232,9 @@
                   </div>
                   <div class="col-md-2 text-right">
                     <div class="hover-actions d-flex justify-content-end align-items-center">
+                      <button mat-icon-button aria-label="Acciones" style="color: #475569;" (click)="open(observacion, e.idd)" matTooltip="Redistribuir Documento">
+                        <mat-icon style="font-size: 1.3rem;">account_tree</mat-icon>
+                      </button>
                       <a [href]="dwUrl(e.numc, e.anom)" target="top" rel="noopener noreferrer" class="pdf-icon-link" matTooltip="Descargar Documento (PDF)">
                         <mat-icon class="text-danger">picture_as_pdf</mat-icon>
                       </a>
