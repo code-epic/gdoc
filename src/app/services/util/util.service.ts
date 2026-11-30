@@ -402,4 +402,23 @@ export class UtilService {
   FechaMomentL(fecha: any) {
     return this.FechaMoment(fecha, "L");
   }
+
+  /**
+   * Codifica una cadena UTF-8 a Base64 evitando InvalidCharacterError en caracteres fuera de Latin1.
+   */
+  encodeBase64(value: string): string {
+    const bytes = new TextEncoder().encode(value);
+    let binary = "";
+    bytes.forEach((b) => (binary += String.fromCharCode(b)));
+    return btoa(binary);
+  }
+
+  /**
+   * Decodifica una cadena Base64 a UTF-8.
+   */
+  decodeBase64(value: string): string {
+    const binary = atob(value);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
 }

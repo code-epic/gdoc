@@ -215,6 +215,10 @@ export class SministerialComponent implements OnInit, OnDestroy {
   open(content, id) {
     this.numControl = id;
     this.hashcontrol = btoa("D" + this.numControl); //Cifrar documentos
+    if (this.selNav == 2) {
+      this.AccionTexto = "6";
+      this.selAccion();
+    }
     if (this.selNav == 1) {
       this.modalService.open(content, { size: "lg" });
     } else {
@@ -407,7 +411,7 @@ export class SministerialComponent implements OnInit, OnDestroy {
       tipo: "MINISTERIAL",
       objeto: e,
     };
-    const base = btoa(JSON.stringify(el));
+    const base = this.utilService.encodeBase64(JSON.stringify(el));
     this.ruta.navigate(["/ministerial", base]);
   }
 
@@ -542,8 +546,9 @@ export class SministerialComponent implements OnInit, OnDestroy {
 
   async cargarAcciones(posicion) {
     this.lstAcciones = [];
+    const targetVisible = posicion == 2 ? "0" : posicion;
     this.lstAcciones = this.cmbAcciones.filter((e) => {
-      return e.visible == posicion;
+      return e.visible == targetVisible;
     });
   }
 
