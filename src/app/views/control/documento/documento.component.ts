@@ -474,6 +474,30 @@ export class DocumentoComponent implements OnInit, OnDestroy {
   public NUMERO_CONTROL: string = ""; //Este codigo controlara el semillero para los codigos nuevos
   public bControl: boolean = false;
 
+  // --- Gestión de Carga Masiva CSV (Punto de Cuenta) y Paginación ---
+  public pageCuenta: number = 1;
+  public pageSizeCuenta: number = 20;
+  public pageCsvModal: number = 1;
+  public pageSizeCsvModal: number = 20;
+
+  public readonly CSV_SESSION_KEY = "MPPD_GDOC_CSV_PUNTO_CUENTA_QUEUE";
+  public csvFileName: string = "";
+  public csvRawList: any[] = [];
+  public csvProcessedList: any[] = [];
+  public csvCurrentIndex: number = 0;
+  public csvTotalRecords: number = 0;
+  public csvSuccessCount: number = 0;
+  public csvFallbackCount: number = 0;
+  public csvDuplicateCount: number = 0;
+  public csvProgress: number = 0;
+  public csvIsProcessing: boolean = false;
+  public csvIsPaused: boolean = false;
+  public csvHasPendingSession: boolean = false;
+  public csvStatusMessage: string = "Esperando archivo CSV...";
+  public csvCurrentCedula: string = "";
+  public csvSeparatorDetected: string = "";
+  public csvActiveModalRef: any = null;
+
   constructor(
     private apiService: ApiService,
     private modalService: NgbModal,
@@ -543,6 +567,7 @@ export class DocumentoComponent implements OnInit, OnDestroy {
         ? JSON.parse(atob(sessionStorage.getItem("MD_CConfiguracion")))
         : [];
     this.listarConfiguracion();
+    this.verificarSesionCsvPendiente();
   }
 
   setDescripcionPunto() {
@@ -2086,6 +2111,9 @@ export class DocumentoComponent implements OnInit, OnDestroy {
 
   eliminarCuenta(pos: number) {
     this.lstCuenta.splice(pos, 1);
+    if (this.pageCuenta > this.totalPaginasCuenta) {
+      this.pageCuenta = this.totalPaginasCuenta;
+    }
     this.cuenta = "";
     this.resumen = "";
     this.subfecha = "";
@@ -2405,6 +2433,580 @@ export class DocumentoComponent implements OnInit, OnDestroy {
     } else {
       this.agregarCuenta(1);
     }
+  }
+
+  // =========================================================================
+  // PAGINACIÓN LIGERA (20 POR PÁGINA) PARA TABLA DE CUENTAS Y MODAL CSV
+  // =========================================================================
+
+  get lstCuentaPaginada(): any[] {
+    const start = (this.pageCuenta - 1) * this.pageSizeCuenta;
+    return (this.lstCuenta || []).slice(start, start + this.pageSizeCuenta);
+  }
+
+  get totalPaginasCuenta(): number {
+    return Math.max(1, Math.ceil((this.lstCuenta?.length || 0) / this.pageSizeCuenta));
+  }
+
+  cambiarPaginaCuenta(delta: number) {
+    const next = this.pageCuenta + delta;
+    if (next >= 1 && next <= this.totalPaginasCuenta) {
+      this.pageCuenta = next;
+    }
+  }
+
+  irAPaginaCuenta(page: number) {
+    if (page >= 1 && page <= this.totalPaginasCuenta) {
+      this.pageCuenta = page;
+    }
+  }
+
+  get csvProcessedPaginada(): any[] {
+    const start = (this.pageCsvModal - 1) * this.pageSizeCsvModal;
+    return (this.csvProcessedList || []).slice(start, start + this.pageSizeCsvModal);
+  }
+
+  get totalPaginasCsvModal(): number {
+    return Math.max(1, Math.ceil((this.csvProcessedList?.length || 0) / this.pageSizeCsvModal));
+  }
+
+  cambiarPaginaCsvModal(delta: number) {
+    const next = this.pageCsvModal + delta;
+    if (next >= 1 && next <= this.totalPaginasCsvModal) {
+      this.pageCsvModal = next;
+    }
+  }
+
+  // =========================================================================
+  // GESTIÓN DE ARCHIVOS CSV (PROMESAS, ASYNC/AWAIT, SESSIONSTORAGE, RECURSIÓN)
+  // =========================================================================
+
+  verificarSesionCsvPendiente() {
+    try {
+      const raw = sessionStorage.getItem(this.CSV_SESSION_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (
+          saved &&
+          Array.isArray(saved.rawList) &&
+          saved.rawList.length > 0 &&
+          saved.currentIndex < saved.rawList.length
+        ) {
+          this.csvHasPendingSession = true;
+        } else {
+          sessionStorage.removeItem(this.CSV_SESSION_KEY);
+          this.csvHasPendingSession = false;
+        }
+      } else {
+        this.csvHasPendingSession = false;
+      }
+    } catch (e) {
+      this.csvHasPendingSession = false;
+    }
+  }
+
+  guardarEstadoCsvSession() {
+    try {
+      const payload = {
+        fileName: this.csvFileName,
+        rawList: this.csvRawList,
+        processedList: this.csvProcessedList,
+        currentIndex: this.csvCurrentIndex,
+        totalRecords: this.csvTotalRecords,
+        successCount: this.csvSuccessCount,
+        fallbackCount: this.csvFallbackCount,
+        duplicateCount: this.csvDuplicateCount,
+        separator: this.csvSeparatorDetected,
+        cuenta: this.cuenta,
+        resumen: this.resumen,
+        subfecha:
+          typeof this.subfecha === "object" && this.subfecha !== null
+            ? this.utilService.ConvertirFecha(this.subfecha)
+            : this.subfecha || this.utilService.FechaActual(),
+        timestamp: Date.now(),
+      };
+      sessionStorage.setItem(this.CSV_SESSION_KEY, JSON.stringify(payload));
+      this.csvHasPendingSession = this.csvCurrentIndex < this.csvTotalRecords;
+    } catch (e) {
+      console.warn("No se pudo persistir el progreso CSV en sessionStorage:", e);
+    }
+  }
+
+  limpiarSesionCsv() {
+    sessionStorage.removeItem(this.CSV_SESSION_KEY);
+    this.csvHasPendingSession = false;
+    this.csvFileName = "";
+    this.csvRawList = [];
+    this.csvProcessedList = [];
+    this.csvCurrentIndex = 0;
+    this.csvTotalRecords = 0;
+    this.csvSuccessCount = 0;
+    this.csvFallbackCount = 0;
+    this.csvDuplicateCount = 0;
+    this.csvProgress = 0;
+    this.csvIsProcessing = false;
+    this.csvIsPaused = false;
+    this.csvCurrentCedula = "";
+    this.csvSeparatorDetected = "";
+    this.csvStatusMessage = "Esperando archivo CSV...";
+    this.pageCsvModal = 1;
+  }
+
+  abrirModalCargaCsv(modalTemplate: any) {
+    if (this.puntocuenta) {
+      if (!this.cuenta?.trim() || !this.resumen?.trim() || !this.subfecha) {
+        this.toastrService.warning(
+          "Por favor ingrese primero Número de Cuenta, Asunto y Fecha de Cuenta antes de cargar el listado CSV.",
+          "Datos de Cuenta Requeridos",
+        );
+        return;
+      }
+    }
+
+    this.verificarSesionCsvPendiente();
+    if (this.csvHasPendingSession && this.csvRawList.length === 0) {
+      this.restaurarEstadoCsvDesdeSession();
+    }
+
+    this.csvActiveModalRef = this.modalService.open(modalTemplate, {
+      size: "xl",
+      backdrop: "static",
+      keyboard: false,
+      centered: true,
+    });
+  }
+
+  restaurarEstadoCsvDesdeSession() {
+    try {
+      const raw = sessionStorage.getItem(this.CSV_SESSION_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      this.csvFileName = saved.fileName || "Archivo_Recuperado.csv";
+      this.csvRawList = saved.rawList || [];
+      this.csvProcessedList = saved.processedList || [];
+      this.csvCurrentIndex = saved.currentIndex || 0;
+      this.csvTotalRecords = saved.totalRecords || this.csvRawList.length;
+      this.csvSuccessCount = saved.successCount || 0;
+      this.csvFallbackCount = saved.fallbackCount || 0;
+      this.csvDuplicateCount = saved.duplicateCount || 0;
+      this.csvSeparatorDetected = saved.separator || ";";
+      this.csvProgress =
+        this.csvTotalRecords > 0
+          ? Math.round((this.csvCurrentIndex / this.csvTotalRecords) * 100)
+          : 0;
+      this.csvIsPaused = true;
+      this.csvIsProcessing = false;
+      this.csvStatusMessage = `Sesión recuperada (${this.csvCurrentIndex} de ${this.csvTotalRecords} registros procesados). Lista para retomar.`;
+    } catch (e) {
+      console.error("Error al restaurar sesión CSV:", e);
+    }
+  }
+
+  async onSeleccionarArchivoCsv(event: any) {
+    const file: File = event?.target?.files?.[0];
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
+      this.toastrService.warning(
+        "Seleccione un archivo con extensión .csv válida",
+        "Formato Inválido",
+      );
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      this.csvStatusMessage = "Leyendo y analizando estructura del archivo CSV...";
+      const content = await this.leerArchivoComoTextoAsync(file);
+      const parsed = this.parsearContenidoCsv(content);
+
+      if (parsed.rows.length === 0) {
+        this.toastrService.warning(
+          "El archivo CSV no contiene registros válidos o las columnas están vacías.",
+          "Archivo Vacío",
+        );
+        event.target.value = "";
+        return;
+      }
+
+      this.csvFileName = file.name;
+      this.csvRawList = parsed.rows;
+      this.csvProcessedList = [];
+      this.csvCurrentIndex = 0;
+      this.csvTotalRecords = parsed.rows.length;
+      this.csvSuccessCount = 0;
+      this.csvFallbackCount = 0;
+      this.csvDuplicateCount = 0;
+      this.csvProgress = 0;
+      this.csvIsPaused = false;
+      this.csvSeparatorDetected = parsed.separator === ";" ? "Punto y coma (;)" : "Coma (,)";
+      this.pageCsvModal = 1;
+      this.csvStatusMessage = `Archivo "${file.name}" cargado con ${this.csvTotalRecords} registros válidos. Listo para procesar.`;
+
+      this.guardarEstadoCsvSession();
+    } catch (err) {
+      console.error("Error leyendo archivo CSV:", err);
+      this.toastrService.error(
+        "Ocurrió un error al leer el archivo CSV.",
+        "Error de Lectura",
+      );
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  leerArchivoComoTextoAsync(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve((reader.result as string) || "");
+      reader.onerror = (err) => reject(err);
+      reader.readAsText(file, "UTF-8");
+    });
+  }
+
+  /**
+   * Soporta punto y coma (;) y coma (,) como separador, con 4 columnas:
+   * cedula, nombre, componente/cargo, clasificacion
+   */
+  parsearContenidoCsv(text: string): { separator: string; rows: any[] } {
+    if (!text) return { separator: ";", rows: [] };
+    const cleanText = text.replace(/^\uFEFF/, "").trim();
+    const lines = cleanText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+
+    if (lines.length === 0) return { separator: ";", rows: [] };
+
+    // Detectar separador predominante en las primeras líneas
+    const sampleLine = lines[0];
+    const countSemicolon = (sampleLine.match(/;/g) || []).length;
+    const countComma = (sampleLine.match(/,/g) || []).length;
+    const separator = countSemicolon >= countComma && countSemicolon > 0 ? ";" : ",";
+
+    const rows: any[] = [];
+
+    for (let idx = 0; idx < lines.length; idx++) {
+      const cols = this.dividirLineaCsv(lines[idx], separator);
+      if (cols.length === 0) continue;
+
+      const col0 = (cols[0] || "").trim();
+      const col1 = (cols[1] || "").trim();
+      const col2 = (cols[2] || "").trim();
+      const col3 = (cols[3] || "").trim();
+
+      // Detectar y saltar fila de encabezado si la primera columna dice "cedula", "cédula", "id", etc.
+      const col0Lower = col0
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      if (
+        idx === 0 &&
+        (col0Lower.includes("cedula") ||
+          col0Lower === "ci" ||
+          col0Lower === "nro" ||
+          col0Lower === "documento")
+      ) {
+        continue;
+      }
+
+      // Limpiar cédula dejando dígitos (o alfanumérico limpio si aplica)
+      const cedulaLimpia = col0.replace(/[^0-9A-Za-z-]/g, "").replace(/^[VvEe]-?/, "").trim();
+      if (!cedulaLimpia) continue;
+
+      rows.push({
+        fila: idx + 1,
+        cedula: cedulaLimpia,
+        nombreCsv: col1.toUpperCase(),
+        componenteCargoCsv: col2.toUpperCase(),
+        clasificacionCsv: col3.toUpperCase(),
+      });
+    }
+
+    return { separator, rows };
+  }
+
+  dividirLineaCsv(line: string, separator: string): string[] {
+    const result: string[] = [];
+    let current = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === separator && !inQuotes) {
+        result.push(current.trim());
+        current = "";
+      } else {
+        current += char;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  }
+
+  /**
+   * Consulta individual de cédula mediante Promesa con timeout de seguridad
+   * para evitar que una caída o lentitud de red congele el lote de 1200 registros.
+   */
+  consultarCedulaIndividualPromise(
+    cedula: string,
+    timeoutMs: number = 12000,
+  ): Promise<{ encontrado: boolean; nombres: string; cargo: string; clasificacion?: string; errorRed?: boolean }> {
+    return new Promise((resolve) => {
+      if (!cedula) {
+        resolve({ encontrado: false, nombres: "", cargo: "" });
+        return;
+      }
+
+      if (
+        this.Doc.tipo.toLowerCase() === "destitucion/punto de cuenta" ||
+        this.Doc.tipo.toLowerCase() === "contratos/punto de cuenta"
+      ) {
+        resolve({ encontrado: false, nombres: "", cargo: "" });
+        return;
+      }
+
+      let finalizado = false;
+      const timer = setTimeout(() => {
+        if (!finalizado) {
+          finalizado = true;
+          resolve({ encontrado: false, nombres: "", cargo: "", errorRed: true });
+        }
+      }, timeoutMs);
+
+      const xAPI: IAPICore = {
+        funcion: "MPPD_CDatosBasicos",
+        parametros: cedula,
+        valores: "",
+      };
+
+      this.apiService.Ejecutar(xAPI).subscribe(
+        (data) => {
+          if (finalizado) return;
+          finalizado = true;
+          clearTimeout(timer);
+
+          try {
+            if (data && Array.isArray(data.Cuerpo) && data.Cuerpo.length > 0) {
+              const raw = data.Cuerpo[0];
+              const compObj = (this.Componentes || []).find(
+                (el) => el.cod_componente == raw.componente,
+              );
+              const clasObj = (this.Clasificaciones || []).find(
+                (el) => el.cod_clasificacion == raw.clasificacion,
+              );
+              const gradoObj = (this.Grados || []).find(
+                (el) => el.cod_grado == raw.grado,
+              );
+
+              const nombreComp = compObj ? compObj.nombre_componente : raw.componente || "";
+              const nombreGrado = gradoObj ? gradoObj.nombres_grado : raw.grado || "";
+              const desClas = clasObj ? clasObj.des_clasificacion : raw.clasificacion || "";
+
+              const cargoFinal = `${nombreGrado} ${nombreComp}`.trim().toUpperCase();
+              const nombresFinal = (raw.nombres || "").toString().trim().toUpperCase();
+
+              resolve({
+                encontrado: true,
+                nombres: nombresFinal,
+                cargo: cargoFinal,
+                clasificacion: desClas,
+              });
+            } else {
+              resolve({ encontrado: false, nombres: "", cargo: "" });
+            }
+          } catch (mapErr) {
+            resolve({ encontrado: false, nombres: "", cargo: "" });
+          }
+        },
+        (error) => {
+          if (finalizado) return;
+          finalizado = true;
+          clearTimeout(timer);
+          resolve({ encontrado: false, nombres: "", cargo: "", errorRed: true });
+        },
+      );
+    });
+  }
+
+  /**
+   * Inicia o retoma el procesamiento recursivo/asíncrono del archivo CSV
+   */
+  async iniciarProcesamientoCsv() {
+    if (this.csvIsProcessing || this.csvRawList.length === 0) return;
+
+    if (this.puntocuenta && (!this.cuenta?.trim() || !this.resumen?.trim() || !this.subfecha)) {
+      this.toastrService.warning(
+        "Complete Número de Cuenta, Asunto y Fecha antes de procesar.",
+        "Campos Requeridos",
+      );
+      return;
+    }
+
+    this.csvIsProcessing = true;
+    this.csvIsPaused = false;
+    this.csvStatusMessage = "Iniciando vinculación recursiva y consulta de cédulas...";
+
+    await this.procesarSiguienteRegistroCsvRecursivo();
+  }
+
+  pausarProcesamientoCsv() {
+    if (!this.csvIsProcessing) return;
+    this.csvIsPaused = true;
+    this.csvIsProcessing = false;
+    this.csvStatusMessage = `Proceso pausado en el registro ${this.csvCurrentIndex} de ${this.csvTotalRecords}. Progreso resguardado en sesión.`;
+    this.guardarEstadoCsvSession();
+  }
+
+  /**
+   * Procesa recursivamente cada fila del CSV, consultando la cédula en el backend,
+   * vinculándola a lstCuenta, actualizando el progressbar y guardando en sessionStorage
+   */
+  async procesarSiguienteRegistroCsvRecursivo(): Promise<void> {
+    if (!this.csvIsProcessing || this.csvIsPaused) {
+      return;
+    }
+
+    if (this.csvCurrentIndex >= this.csvTotalRecords) {
+      this.csvIsProcessing = false;
+      this.csvIsPaused = false;
+      this.csvProgress = 100;
+      this.csvCurrentCedula = "";
+      this.csvStatusMessage = `¡Proceso completado con éxito! ${this.csvTotalRecords} registros procesados y vinculados a la lista.`;
+      sessionStorage.removeItem(this.CSV_SESSION_KEY);
+      this.csvHasPendingSession = false;
+      this.toastrService.success(
+        `Se procesaron ${this.csvTotalRecords} registros del archivo CSV correctamente.`,
+        "Carga Masiva Completada",
+      );
+      return;
+    }
+
+    // Verificar conexión del navegador antes de consultar
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      this.csvIsPaused = true;
+      this.csvIsProcessing = false;
+      this.csvStatusMessage =
+        "Conexión de red perdida. El progreso se guardó en sessionStorage para retomar de inmediato.";
+      this.guardarEstadoCsvSession();
+      this.toastrService.warning(
+        "Se detectó pérdida de conexión. Puede retomar la carga desde el último registro procesado.",
+        "Modo Resiliente Activado",
+      );
+      return;
+    }
+
+    const item = this.csvRawList[this.csvCurrentIndex];
+    this.csvCurrentCedula = item.cedula;
+    this.csvStatusMessage = `Consultando y vinculando C.I. ${item.cedula} (${this.csvCurrentIndex + 1} de ${this.csvTotalRecords})...`;
+
+    // Consultar datos básicos por cédula con respaldo de las 4 columnas del CSV
+    const resultado = await this.consultarCedulaIndividualPromise(item.cedula);
+
+    // Si hubo error de red consecutivo y navegador reporta offline, pausar de forma segura
+    if (resultado.errorRed && typeof navigator !== "undefined" && navigator.onLine === false) {
+      this.csvIsPaused = true;
+      this.csvIsProcessing = false;
+      this.csvStatusMessage =
+        "Interrupción de conexión detectada. Estado guardado en sesión para continuar sin perder datos.";
+      this.guardarEstadoCsvSession();
+      return;
+    }
+
+    let nombreFinal = "";
+    let cargoFinal = "";
+    let origenDatos = "MPPD";
+
+    if (resultado.encontrado && resultado.nombres) {
+      nombreFinal = resultado.nombres;
+      cargoFinal = resultado.cargo || item.componenteCargoCsv || "SIN RANGO";
+      if (item.clasificacionCsv && !cargoFinal.includes(item.clasificacionCsv)) {
+        // Mantenemos cargo militar oficial o anexamos clasificación si el cargo venía vacío
+      }
+      this.csvSuccessCount++;
+    } else {
+      // Respaldo con los datos de las 4 columnas del CSV (cedula, nombre, componente/cargo, clasificacion)
+      nombreFinal = item.nombreCsv || "NO REGISTRADO EN DATOS BÁSICOS";
+      const partesCargo = [item.componenteCargoCsv, item.clasificacionCsv]
+        .filter((p) => p && p.trim().length > 0)
+        .join(" - ");
+      cargoFinal = partesCargo || "POR VERIFICAR";
+      origenDatos = "CSV";
+      this.csvFallbackCount++;
+    }
+
+    const fechaCuentaStr =
+      typeof this.subfecha === "object" && this.subfecha !== null
+        ? this.utilService.ConvertirFecha(this.subfecha)
+        : typeof this.subfecha === "string" && this.subfecha.trim() !== ""
+        ? this.subfecha
+        : this.utilService.FechaActual();
+
+    const cuentaStr = (this.cuenta || "").toUpperCase();
+    const resumenStr = (this.resumen || "").toUpperCase();
+
+    // Evitar duplicados exactos (misma cédula y misma cuenta) en lstCuenta
+    const yaExiste = this.lstCuenta.some(
+      (el) => el.cedula === item.cedula && el.cuenta === cuentaStr,
+    );
+
+    if (!yaExiste) {
+      const nuevaCuenta: IWKFCuenta = {
+        documento: 0,
+        cuenta: cuentaStr,
+        estado: 1,
+        estatus: 1,
+        cedula: item.cedula,
+        cargo: cargoFinal,
+        nmilitar: nombreFinal,
+        fecha: fechaCuentaStr,
+        resumen: resumenStr,
+        usuario: this.loginService?.Usuario?.id || "",
+        activo: 0,
+      };
+      this.lstCuenta.push(nuevaCuenta);
+    } else {
+      this.csvDuplicateCount++;
+    }
+
+    // Registrar en la lista de seguimiento del modal
+    this.csvProcessedList.unshift({
+      indice: this.csvCurrentIndex + 1,
+      cedula: item.cedula,
+      nombre: nombreFinal,
+      cargo: cargoFinal,
+      clasificacion: resultado.clasificacion || item.clasificacionCsv || "-",
+      origen: yaExiste ? "DUPLICADO" : origenDatos,
+    });
+
+    this.csvCurrentIndex++;
+    this.csvProgress = Math.round((this.csvCurrentIndex / this.csvTotalRecords) * 100);
+
+    // Guardar punto de control en sessionStorage cada registro (o lote) para tolerancia a fallos
+    this.guardarEstadoCsvSession();
+
+    // Ceder brevemente el hilo al navegador cada registro para que la UI y animación MPPD vayan fluidas a 60fps
+    await new Promise((r) => setTimeout(r, 15));
+
+    return this.procesarSiguienteRegistroCsvRecursivo();
+  }
+
+  cerrarModalCsv(modal: any) {
+    if (this.csvIsProcessing) {
+      this.toastrService.info(
+        "Debe pausar o esperar a que culmine el procesamiento actual antes de cerrar la ventana.",
+        "Proceso en Ejecución",
+      );
+      return;
+    }
+    modal.dismiss("Close");
   }
 
   confirmarSalir() {

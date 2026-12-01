@@ -657,14 +657,27 @@
                                                     class="input-icon">person</mat-icon></span>
                                         </div>
                                         <input type="text" class="input-custom" [(ngModel)]="nmilitar"
-                                            [ngModelOptions]="{standalone: true}" [disabled]="isPunto">
+                                            [ngModelOptions]="{standalone: true}" [disabled]="isPunto || csvIsProcessing">
                                         <div class="input-group-append">
                                             <button *ngIf="!editar" type="button" class="btn btn-pastel text-white"
+                                                title="Agregar registro"
+                                                [disabled]="csvIsProcessing"
                                                 (click)="mensajeAgregarCuenta()">
                                                 <mat-icon style="font-size: 18px;">add</mat-icon>
                                             </button>
+                                            <button *ngIf="!editar && puntocuenta" type="button"
+                                                class="btn btn-clip-csv text-white ml-1 position-relative"
+                                                title="Cargar listado masivo CSV (Cédula, Nombre, Componente/Cargo, Clasificación)"
+                                                [disabled]="csvIsProcessing"
+                                                (click)="abrirModalCargaCsv(modalCargaCsv)">
+                                                <mat-icon style="font-size: 18px;">attach_file</mat-icon>
+                                                <span *ngIf="csvHasPendingSession" class="csv-pending-dot"
+                                                    title="Carga CSV pendiente por retomar"></span>
+                                            </button>
                                             <button *ngIf="editar" type="button"
-                                                class="btn btn-pastel-cancel text-white" (click)="editarCuenta()">
+                                                class="btn btn-pastel-cancel text-white"
+                                                [disabled]="csvIsProcessing"
+                                                (click)="editarCuenta()">
                                                 <mat-icon style="font-size: 18px;">edit</mat-icon>
                                             </button>
                                         </div>
@@ -673,6 +686,45 @@
                             </ng-container>
 
                             <div class="form-group col-md-12 mt-3" *ngIf="resolucion">
+                                <!-- Barra de resumen y controles de paginación ligera (20 por página) -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 px-2 py-2 bg-light rounded border" *ngIf="lstCuenta && lstCuenta.length > 0">
+                                    <div class="d-flex align-items-center">
+                                        <span class="badge badge-pill badge-pastel-teal mr-2 px-3 py-1">
+                                            <i class="fas fa-users mr-1"></i> Total Registros: <b>{{ lstCuenta.length }}</b>
+                                        </span>
+                                        <span class="text-muted small">
+                                            Mostrando {{ (pageCuenta - 1) * pageSizeCuenta + 1 }} -
+                                            {{ (pageCuenta * pageSizeCuenta) > lstCuenta.length ? lstCuenta.length : (pageCuenta * pageSizeCuenta) }}
+                                            (20 por página)
+                                        </span>
+                                    </div>
+                                    <div class="d-flex align-items-center mt-1 mt-md-0" *ngIf="totalPaginasCuenta > 1">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary mr-1"
+                                            [disabled]="pageCuenta === 1 || csvIsProcessing"
+                                            (click)="irAPaginaCuenta(1)" title="Primera página">
+                                            <i class="fas fa-angle-double-left"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary mr-2"
+                                            [disabled]="pageCuenta === 1 || csvIsProcessing"
+                                            (click)="cambiarPaginaCuenta(-1)">
+                                            <i class="fas fa-chevron-left mr-1"></i> Anterior
+                                        </button>
+                                        <span class="badge badge-light border px-3 py-2 mr-2 font-weight-bold" style="font-size: 0.8rem;">
+                                            Página {{ pageCuenta }} de {{ totalPaginasCuenta }}
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary mr-1"
+                                            [disabled]="pageCuenta === totalPaginasCuenta || csvIsProcessing"
+                                            (click)="cambiarPaginaCuenta(1)">
+                                            Siguiente <i class="fas fa-chevron-right ml-1"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            [disabled]="pageCuenta === totalPaginasCuenta || csvIsProcessing"
+                                            (click)="irAPaginaCuenta(totalPaginasCuenta)" title="Última página">
+                                            <i class="fas fa-angle-double-right"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <div class="table-responsive">
                                     <table class="table align-items-center table-flush shadow-sm">
                                         <thead class="thead-light text-center">
@@ -688,17 +740,19 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            <tr *ngFor="let el of lstCuenta; let i=index">
-                                                <td class="text-center"><b>{{i+1}}</b></td>
+                                            <tr *ngFor="let el of lstCuentaPaginada; let i=index">
+                                                <td class="text-center"><b>{{ (pageCuenta - 1) * pageSizeCuenta + i + 1 }}</b></td>
                                                 <td class="text-center">
                                                     <div class="btn-group" *ngIf="el.activo == 0">
                                                         <button type="button" class="btn btn-pastel btn-sm"
-                                                            (click)="selEditarCuenta(i)">
+                                                            [disabled]="csvIsProcessing"
+                                                            (click)="selEditarCuenta((pageCuenta - 1) * pageSizeCuenta + i)">
                                                             <mat-icon class="text-white"
                                                                 style="font-size: 16px;">edit</mat-icon>
                                                         </button>
                                                         <button type="button" class="btn btn-pastel-cancel btn-sm"
-                                                            (click)="eliminarCuenta(i)">
+                                                            [disabled]="csvIsProcessing"
+                                                            (click)="eliminarCuenta((pageCuenta - 1) * pageSizeCuenta + i)">
                                                             <mat-icon class="text-white"
                                                                 style="font-size: 16px;">delete</mat-icon>
                                                         </button>
@@ -812,10 +866,13 @@
                         <div class="row">
                             <div class="col-md-12">
                                 <div class="d-flex justify-content-between">
-                                    <button class="btn btn-pastel text-white px-4 py-2" (click)="generarNumeroSerie()">
+                                    <button class="btn btn-pastel text-white px-4 py-2"
+                                        [disabled]="csvIsProcessing"
+                                        (click)="generarNumeroSerie()">
                                         <i class="fa fa-check mr-2"></i> Aceptar
                                     </button>
                                     <button class="btn btn-pastel-cancel text-white px-4 py-2"
+                                        [disabled]="csvIsProcessing"
                                         (click)="confirmarSalir()">
                                         <i class="fa fa-times mr-2"></i> Cancelar
                                     </button>
@@ -827,6 +884,295 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal Elegante de Carga Masiva CSV para Punto de Cuenta -->
+    <ng-template #modalCargaCsv let-modal>
+        <div class="modal-header csv-modal-header d-flex align-items-center justify-content-between py-3 px-4">
+            <div class="d-flex align-items-center">
+                <div class="csv-header-icon-box mr-3">
+                    <mat-icon class="text-teal">cloud_upload</mat-icon>
+                </div>
+                <div>
+                    <h4 class="modal-title mb-0 font-weight-bold" style="color: #2c7a7b; font-size: 1.12rem;">
+                        Carga Masiva de Personal (CSV) - Punto de Cuenta
+                    </h4>
+                    <small class="text-muted">
+                        Soporta separadores <b>;</b> y <b>,</b> | Columnas: <span class="text-teal font-weight-bold">Cédula, Nombre, Componente/Cargo, Clasificación</span>
+                    </small>
+                </div>
+            </div>
+            <button type="button" class="close" aria-label="Cerrar"
+                [disabled]="csvIsProcessing"
+                (click)="cerrarModalCsv(modal)"
+                style="outline: none;">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+
+        <div class="modal-body position-relative p-4" style="min-height: 440px;">
+            <!-- Pantalla de espera digital elegante en tema pastel con fondo electrónico animado y logo MPPD -->
+            <div class="mppd-digital-overlay" *ngIf="csvIsProcessing">
+                <div class="mppd-electronic-grid"></div>
+                <div class="mppd-digital-card text-center">
+                    <div class="mppd-radar-wrapper mx-auto mb-3">
+                        <div class="mppd-radar-ring ring-1"></div>
+                        <div class="mppd-radar-ring ring-2"></div>
+                        <div class="mppd-radar-scanner"></div>
+                        <img src="./assets/img/brand/mppd.png" alt="Logo MPPD" class="mppd-logo-center"
+                            onerror="this.src='./assets/img/brand/escudo.png'">
+                    </div>
+
+                    <div class="mppd-digital-title">
+                        <span class="digital-pulse-dot mr-2"></span>
+                        PROCESANDO Y VINCULANDO REGISTROS MPPD
+                    </div>
+                    <p class="mppd-digital-subtitle mb-2">
+                        {{ csvStatusMessage }}
+                    </p>
+                    <div class="mppd-digital-cedula mb-3" *ngIf="csvCurrentCedula">
+                        <span>CONSULTANDO C.I.:</span> <strong>{{ csvCurrentCedula }}</strong>
+                    </div>
+
+                    <!-- Progressbar dinámico dentro del overlay -->
+                    <div class="mppd-progress-wrapper mx-auto mb-2">
+                        <div class="d-flex justify-content-between small font-weight-bold mb-1" style="color: #2c7a7b;">
+                            <span>Progreso: {{ csvCurrentIndex }} / {{ csvTotalRecords }}</span>
+                            <span>{{ csvProgress }}%</span>
+                        </div>
+                        <div class="progress mppd-progress-bar-bg">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated mppd-progress-fill"
+                                role="progressbar"
+                                [style.width.%]="csvProgress"
+                                [attr.aria-valuenow]="csvProgress"
+                                aria-valuemin="0" aria-valuemax="100">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-center flex-wrap mt-3" style="gap: 10px;">
+                        <span class="badge badge-pastel-digital px-3 py-2">
+                            <i class="fas fa-check-circle mr-1" style="color: #38a169;"></i> Vinculados MPPD: {{ csvSuccessCount }}
+                        </span>
+                        <span class="badge badge-pastel-digital px-3 py-2">
+                            <i class="fas fa-file-csv mr-1" style="color: #319795;"></i> Respaldo CSV: {{ csvFallbackCount }}
+                        </span>
+                        <span class="badge badge-pastel-digital px-3 py-2" *ngIf="csvDuplicateCount > 0">
+                            <i class="fas fa-clone mr-1" style="color: #718096;"></i> Omitidos (Duplicados): {{ csvDuplicateCount }}
+                        </span>
+                    </div>
+
+                    <div class="mt-4">
+                        <button type="button" class="btn btn-sm btn-pastel-outline px-4 py-2 font-weight-bold"
+                            (click)="pausarProcesamientoCsv()">
+                            <i class="fas fa-pause mr-1"></i> Pausar y Guardar en Sesión
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alerta de recuperación de sesión en tema pastel (sin amarillo warning, botones solo icono) -->
+            <div class="csv-session-pastel-banner d-flex align-items-center justify-content-between mb-3 py-2 px-3"
+                *ngIf="csvHasPendingSession && !csvIsProcessing">
+                <div class="d-flex align-items-center">
+                    <div class="csv-session-icon mr-3">
+                        <i class="fas fa-history"></i>
+                    </div>
+                    <div>
+                        <strong style="color: #234e52;">Sesión de carga previa detectada en memoria:</strong>
+                        <span class="ml-1" style="color: #2c7a7b;">
+                            Archivo <b>{{ csvFileName }}</b> ({{ csvCurrentIndex }} de {{ csvTotalRecords }} procesados).
+                            Puede retomar exactamente donde quedó sin perder datos.
+                        </span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center ml-2">
+                    <button type="button" class="btn btn-sm btn-pastel-icon mr-2"
+                        (click)="iniciarProcesamientoCsv()"
+                        title="Retomar carga desde el registro {{ csvCurrentIndex + 1 }}">
+                        <i class="fas fa-play"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-pastel-cancel-icon"
+                        (click)="limpiarSesionCsv()"
+                        title="Descartar sesión guardada">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Zona de selección de archivo CSV y métricas -->
+            <div class="row align-items-center mb-3">
+                <div class="col-md-6 mb-2 mb-md-0">
+                    <label class="csv-dropzone-box w-100 mb-0" [class.disabled]="csvIsProcessing">
+                        <input type="file" accept=".csv,text/csv" class="d-none"
+                            [disabled]="csvIsProcessing"
+                            (change)="onSeleccionarArchivoCsv($event)">
+                        <div class="d-flex align-items-center">
+                            <div class="csv-upload-circle mr-3">
+                                <mat-icon>attach_file</mat-icon>
+                            </div>
+                            <div class="text-left">
+                                <div class="font-weight-bold text-dark" style="font-size: 0.92rem;">
+                                    {{ csvFileName ? csvFileName : 'Seleccionar archivo CSV...' }}
+                                </div>
+                                <div class="text-muted" style="font-size: 0.78rem;">
+                                    {{ csvFileName ? ('Separador detectado: ' + csvSeparatorDetected) : 'Haga clic aquí para examinar su archivo (.csv)' }}
+                                </div>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="row text-center">
+                        <div class="col-3 px-1">
+                            <div class="csv-stat-box">
+                                <div class="csv-stat-label">Total CSV</div>
+                                <div class="csv-stat-value text-teal">{{ csvTotalRecords }}</div>
+                            </div>
+                        </div>
+                        <div class="col-3 px-1">
+                            <div class="csv-stat-box">
+                                <div class="csv-stat-label">Procesados</div>
+                                <div class="csv-stat-value text-teal">{{ csvCurrentIndex }}</div>
+                            </div>
+                        </div>
+                        <div class="col-3 px-1">
+                            <div class="csv-stat-box">
+                                <div class="csv-stat-label">BD MPPD</div>
+                                <div class="csv-stat-value" style="color: #38a169;">{{ csvSuccessCount }}</div>
+                            </div>
+                        </div>
+                        <div class="col-3 px-1">
+                            <div class="csv-stat-box">
+                                <div class="csv-stat-label">CSV / Omit.</div>
+                                <div class="csv-stat-value" style="color: #4a5568;">{{ csvFallbackCount + csvDuplicateCount }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de progreso elegante y dinámica (sin degradado) -->
+            <div class="csv-progress-container p-3 mb-3 rounded" *ngIf="csvTotalRecords > 0">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="font-weight-bold small" style="color: #234e52;">
+                        <i class="fas fa-sync-alt mr-1 text-teal" [class.fa-spin]="csvIsProcessing"></i>
+                        {{ csvStatusMessage }}
+                    </span>
+                    <span class="badge badge-pill badge-pastel-teal px-3 py-1 font-weight-bold">
+                        {{ csvProgress }}% ({{ csvCurrentIndex }} / {{ csvTotalRecords }})
+                    </span>
+                </div>
+                <div class="progress" style="height: 10px; border-radius: 8px; background-color: #e6fffa;">
+                    <div class="progress-bar progress-bar-striped"
+                        [class.progress-bar-animated]="csvIsProcessing"
+                        role="progressbar"
+                        style="background-color: #5eaaa8;"
+                        [style.width.%]="csvProgress"
+                        [attr.aria-valuenow]="csvProgress"
+                        aria-valuemin="0" aria-valuemax="100">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controles de paginación (20 por página) para la tabla del modal -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" *ngIf="csvProcessedList.length > 0">
+                <span class="small font-weight-bold text-muted">
+                    <i class="fas fa-list-check mr-1 text-teal"></i>
+                    Registros procesados e insertados en la cuenta (mostrando 20 por página para máxima fluidez)
+                </span>
+                <div class="d-flex align-items-center" *ngIf="totalPaginasCsvModal > 1">
+                    <button type="button" class="btn btn-sm btn-pastel-outline mr-1"
+                        [disabled]="pageCsvModal === 1 || csvIsProcessing"
+                        (click)="cambiarPaginaCsvModal(-1)">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <span class="small font-weight-bold mx-2 text-teal">
+                        Pág. {{ pageCsvModal }} / {{ totalPaginasCsvModal }}
+                    </span>
+                    <button type="button" class="btn btn-sm btn-pastel-outline ml-1"
+                        [disabled]="pageCsvModal === totalPaginasCsvModal || csvIsProcessing"
+                        (click)="cambiarPaginaCsvModal(1)">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla ligera (20 registros por página) dentro del modal -->
+            <div class="table-responsive border rounded" style="max-height: 290px; overflow-y: auto; border-color: #e2e8f0 !important;" *ngIf="csvProcessedList.length > 0">
+                <table class="table table-sm table-hover align-items-center table-flush mb-0">
+                    <thead class="csv-table-head">
+                        <tr>
+                            <th style="width: 60px;"># Fila</th>
+                            <th style="width: 110px;">Cédula</th>
+                            <th>Nombres y Apellidos</th>
+                            <th>Componente / Cargo</th>
+                            <th>Clasificación</th>
+                            <th style="width: 110px;">Origen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let item of csvProcessedPaginada">
+                            <td class="font-weight-bold">{{ item.indice }}</td>
+                            <td><span class="badge badge-pastel-teal font-weight-bold">{{ item.cedula }}</span></td>
+                            <td class="text-left">{{ item.nombre }}</td>
+                            <td class="text-left">{{ item.cargo }}</td>
+                            <td>{{ item.clasificacion }}</td>
+                            <td>
+                                <span class="badge"
+                                    [ngClass]="{
+                                        'badge-pastel-teal': item.origen === 'MPPD',
+                                        'badge-pastel-soft': item.origen === 'CSV' || item.origen === 'DUPLICADO'
+                                    }">
+                                    {{ item.origen }}
+                                </span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Estado vacío inicial antes de procesar -->
+            <div class="text-center py-4 px-3 rounded csv-empty-state" *ngIf="csvProcessedList.length === 0">
+                <img src="./assets/img/brand/mppd.png" alt="MPPD" style="height: 58px; opacity: 0.85;" class="mb-2"
+                    onerror="this.src='./assets/img/brand/escudo.png'">
+                <h6 class="font-weight-bold mb-1" style="color: #234e52;">
+                    Asistente de Carga Masiva para Puntos de Cuenta (Hasta 1200+ registros)
+                </h6>
+                <p class="text-muted small mb-0 mx-auto" style="max-width: 580px;">
+                    Seleccione un archivo <b>.CSV</b> separado por punto y coma (<code>;</code>) o coma (<code>,</code>)
+                    con las 4 columnas: <b>Cédula, Nombre, Componente/Cargo, Clasificación</b>.
+                    El sistema consultará recursivamente cada cédula y agregará el personal a la lista con respaldo automático en sesión.
+                </p>
+            </div>
+        </div>
+
+        <div class="modal-footer csv-modal-footer d-flex justify-content-between align-items-center py-3 px-4">
+            <div>
+                <button type="button" class="btn btn-sm btn-pastel-cancel-icon"
+                    *ngIf="csvTotalRecords > 0 && !csvIsProcessing"
+                    (click)="limpiarSesionCsv()"
+                    title="Reiniciar carga">
+                    <i class="fas fa-redo"></i>
+                </button>
+            </div>
+            <div class="d-flex align-items-center">
+                <button type="button" class="btn btn-pastel text-white px-3 mr-2"
+                    *ngIf="csvTotalRecords > 0 && csvCurrentIndex < csvTotalRecords && !csvIsProcessing"
+                    (click)="iniciarProcesamientoCsv()"
+                    [title]="csvCurrentIndex > 0 ? 'Continuar procesamiento' : 'Iniciar carga y consulta'">
+                    <i class="fas fa-play"></i>
+                </button>
+                <button type="button" class="btn btn-pastel-cancel text-white px-4"
+                    [disabled]="csvIsProcessing"
+                    (click)="cerrarModalCsv(modal)">
+                    <i class="fas fa-check-circle mr-1" *ngIf="csvCurrentIndex === csvTotalRecords && csvTotalRecords > 0"></i>
+                    <i class="fas fa-times mr-1" *ngIf="csvCurrentIndex < csvTotalRecords || csvTotalRecords === 0"></i>
+                    {{ (csvCurrentIndex === csvTotalRecords && csvTotalRecords > 0) ? 'Finalizar' : 'Cerrar' }}
+                </button>
+            </div>
+        </div>
+    </ng-template>
 
 
 
