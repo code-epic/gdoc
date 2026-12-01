@@ -154,6 +154,56 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public dragOverCaseIndex: number | null = null;
   public isPromptingMeritChange = false;
   public showAjustesPromocion = true;
+  public caseSearchQuery = "";
+
+  public clearCaseSearch(): void {
+    this.caseSearchQuery = "";
+  }
+
+  public trackByCase = (
+    index: number,
+    item: { caso: any; realIndex: number },
+  ): any => {
+    const rawCed = item?.caso?.cedula || item?.caso?.persona?.cedula || "";
+    const ced = String(rawCed).replace(/\D/g, "").trim();
+    return ced || item?.caso || index;
+  };
+
+  public get filteredValidCases(): { caso: any; realIndex: number }[] {
+    const list = this.validCases;
+    const raw = (this.caseSearchQuery || "").trim();
+    if (!raw) {
+      return list.map((caso: any, realIndex: number) => ({ caso, realIndex }));
+    }
+    const stripAccents = (s: string) =>
+      s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+    const queryText = stripAccents(raw);
+    const queryDigits = raw.replace(/\D/g, "");
+
+    const result: { caso: any; realIndex: number }[] = [];
+    for (let idx = 0; idx < list.length; idx++) {
+      const caso = list[idx];
+      const nombre = stripAccents(
+        String(
+          caso?.nombres_apellidos ||
+            `${caso?.nombres || ""} ${caso?.apellidos || ""}` ||
+            caso?.nombre ||
+            "",
+        ),
+      );
+      const cedulaDigits = String(caso?.cedula || caso?.persona?.cedula || "").replace(
+        /\D/g,
+        "",
+      );
+      const matchesName = nombre.includes(queryText);
+      const matchesCedula =
+        queryDigits.length > 0 && cedulaDigits.includes(queryDigits);
+      if (matchesName || matchesCedula) {
+        result.push({ caso, realIndex: idx });
+      }
+    }
+    return result;
+  }
 
   /** Historial de ajustes que violan la regla de promoción (no bloqueante) */
   public get ajustesPromocion(): any[] {
@@ -1715,6 +1765,89 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         });
         this.activeDoc["_pageCasesHtml_0"] = allCasesHtml;
       }
+
+      this.syncNamesFromCanvas(allCasesHtml);
+    }
+  }
+
+  public onCanvasCasesEdited(): void {
+    if (!this.hasUnsavedMeritOrder) {
+      this.hasUnsavedMeritOrder = true;
+      this.cdr.detectChanges();
+    }
+  }
+
+  public onCanvasCasesBlur(): void {
+    this.syncNamesFromCanvas();
+    this.cdr.detectChanges();
+  }
+
+  /**
+   * Lee los nombres editados directamente en la tabla del documento (.ascenso-merit-table)
+   * y los sincroniza hacia activeDoc.documentos y mergedDocumentos para que no se pierdan
+   * al reordenar el orden de mérito ni al guardar/reabrir el documento.
+   */
+  private syncNamesFromCanvas(htmlOverride?: string): void {
+    if (!this.activeDoc) return;
+    let html = htmlOverride;
+    if (html === undefined) {
+      html = "";
+      if (this.resueltoCanvas?.documentData?.pages?.length) {
+        this.resueltoCanvas.documentData.pages.forEach((p: any) => {
+          html += p.casesHtml || "";
+        });
+      } else {
+        html = this.activeDoc["_pageCasesHtml_0"] || "";
+      }
+    }
+    if (!html || !html.includes("<tr")) return;
+
+    try {
+      const parser = new DOMParser();
+      const parsed = parser.parseFromString(
+        `<div id="tpv-names-root">${html}</div>`,
+        "text/html",
+      );
+      const root = parsed.getElementById("tpv-names-root");
+      if (!root) return;
+
+      const nameByCedula = new Map<string, string>();
+      const rows = Array.from(root.querySelectorAll("table.ascenso-merit-table tr"));
+      rows.forEach((row) => {
+        const cells = row.querySelectorAll("td");
+        if (cells.length >= 3) {
+          const editedName = (cells[1].textContent || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toUpperCase();
+          const ced = this.normalizeCedula(cells[2].textContent || "");
+          if (ced && editedName) {
+            nameByCedula.set(ced, editedName);
+          }
+        }
+      });
+
+      if (nameByCedula.size === 0) return;
+
+      const applyName = (list?: any[]) => {
+        if (!Array.isArray(list)) return;
+        list.forEach((item: any) => {
+          const ced = this.normalizeCedula(
+            item?.cedula || item?.persona?.cedula || "",
+          );
+          if (ced && nameByCedula.has(ced)) {
+            const newName = nameByCedula.get(ced)!;
+            item.nombres_apellidos = newName;
+            item.nombres = newName;
+            item.apellidos = "";
+          }
+        });
+      };
+
+      applyName(this.activeDoc.documentos);
+      applyName(this.activeDoc.mergedDocumentos);
+    } catch (e) {
+      console.error("Error sincronizando nombres editados desde el documento:", e);
     }
   }
 
@@ -1761,6 +1894,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       ediciones: this.activeDoc.ediciones,
       comentarios: this.activeDoc.comentarios || [],
       ajustes_promocion: (this.activeDoc as any).ajustesPromocion || [],
+      orden_merito_guardado: this.isAscensoDoc,
     };
 
     let obj = {
@@ -2567,6 +2701,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       const numero_carpeta = doc.numero_carpeta || "000000";
       const resolucion = doc.ncontrol || doc.numc || "";
 
+      let hasSavedMeritOrder = false;
+
       const pgTemplate = await this.ObtenerResuelto(numero_carpeta, resolucion);
       if (pgTemplate) {
         this.hasSavedState = true;
@@ -2621,45 +2757,68 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           if (Array.isArray(pgTemplate.task.ajustes_promocion)) {
             (doc as any).ajustesPromocion = pgTemplate.task.ajustes_promocion;
           }
-          // Restaurar orden de mérito si fue guardado en documentos_originales (solo si hay más de 1 militar)
+          // Restaurar orden de mérito, fijados, no recomendados y nombres editados si fueron guardados
           if (
             this.isAscensoDoc &&
             Array.isArray(pgTemplate.task.documentos_originales) &&
             Array.isArray(doc.documentos) &&
             doc.documentos.length > 1
           ) {
-            const orderMap = new Map<string, number>();
-            const pinMap = new Map<string, boolean>();
+            const savedMap = new Map<string, any>();
             pgTemplate.task.documentos_originales.forEach(
               (orig: any, idx: number) => {
                 const ced = this.normalizeCedula(
                   orig.cedula || orig.persona?.cedula || "",
                 );
+                if (!ced) return;
                 const ord =
                   orig.orden != null && Number(orig.orden) > 0
                     ? Number(orig.orden)
                     : idx + 1;
-                if (ced && !isNaN(ord)) {
-                  orderMap.set(ced, ord);
-                }
-                if (ced && orig.fijado) {
-                  pinMap.set(ced, true);
-                }
+                savedMap.set(ced, {
+                  orden: ord,
+                  fijado: !!orig.fijado,
+                  estadoSincronizacion: orig.estadoSincronizacion,
+                  _ordenPrevio: orig._ordenPrevio,
+                  nombres_apellidos: orig.nombres_apellidos,
+                  nombres: orig.nombres,
+                  apellidos: orig.apellidos,
+                });
               },
             );
-            if (orderMap.size > 0 || pinMap.size > 0) {
+            if (savedMap.size > 0) {
+              hasSavedMeritOrder = true;
               doc.documentos.forEach((d: any) => {
                 const ced = this.normalizeCedula(
                   d.cedula || d.persona?.cedula || "",
                 );
-                if (ced && orderMap.has(ced)) {
-                  d.orden = orderMap.get(ced);
-                }
-                if (ced && pinMap.has(ced)) {
-                  d.fijado = true;
+                if (ced && savedMap.has(ced)) {
+                  const saved = savedMap.get(ced);
+                  d.orden = saved.orden;
+                  if (saved.fijado) {
+                    d.fijado = true;
+                  }
+                  if (saved.estadoSincronizacion) {
+                    d.estadoSincronizacion = saved.estadoSincronizacion;
+                  }
+                  if (saved._ordenPrevio !== undefined) {
+                    d._ordenPrevio = saved._ordenPrevio;
+                  }
+                  if (saved.nombres_apellidos) {
+                    d.nombres_apellidos = saved.nombres_apellidos;
+                  }
+                  if (saved.nombres) {
+                    d.nombres = saved.nombres;
+                  }
+                  if (saved.apellidos !== undefined) {
+                    d.apellidos = saved.apellidos;
+                  }
                 }
               });
               doc.documentos.sort((a: any, b: any) => {
+                const aElim = a.estadoSincronizacion === "eliminado" ? 1 : 0;
+                const bElim = b.estadoSincronizacion === "eliminado" ? 1 : 0;
+                if (aElim !== bElim) return aElim - bElim;
                 const oa =
                   a.orden != null && Number(a.orden) > 0
                     ? Number(a.orden)
@@ -2689,8 +2848,10 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         }
       }
 
-      // Ordenar por defecto por año de promoción (fecha de ingreso/graduación) descendente en Ascenso (>1 caso)
+      // Ordenar por defecto por año de promoción (más alta → más baja) SOLO si aún no existe
+      // un orden de mérito guardado en base de datos.
       if (
+        !hasSavedMeritOrder &&
         this.isAscensoDoc &&
         Array.isArray(doc.documentos) &&
         doc.documentos.length > 1
@@ -2775,6 +2936,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     const doc = this.activeDoc;
     if (!doc) return;
 
+    this.caseSearchQuery = "";
     this.loadPhotosForCases();
 
     this.loadingPdf = true;
@@ -3205,38 +3367,145 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
   //Evaluar si existe el campo digital
 
+  private buildFallbackModalDoc(caso: any): any {
+    const cleanDate = (val: any): string => {
+      if (!val) return "N/A";
+      const s = String(val).trim();
+      return s.length >= 10 ? s.substring(0, 10) : s || "N/A";
+    };
+
+    return {
+      ncontrol:
+        caso?.digital ||
+        caso?.numero_carpeta ||
+        caso?.ncontrol ||
+        caso?.numc ||
+        this.activeDoc?.numero_carpeta ||
+        "N/A",
+      norigen:
+        caso?.cuenta_oficio ||
+        caso?.cuenta ||
+        caso?.norigen ||
+        caso?.numero_resol ||
+        "N/A",
+      forigen: cleanDate(
+        caso?.fecha_entrada || caso?.forigen || caso?.fecha_resolucion,
+      ),
+      fcreacion: cleanDate(
+        caso?.f_modificado || caso?.fcreacion || caso?.created_at,
+      ),
+      tipo: (
+        caso?.des_tipo_resol ||
+        caso?.des_tipo_entrada ||
+        caso?.tipo ||
+        this.activeDoc?.asunto ||
+        "RESOLUCIÓN"
+      )
+        .toString()
+        .toUpperCase(),
+      remitente: (
+        caso?.des_responsable ||
+        caso?.responsable ||
+        caso?.remitente ||
+        "N/A"
+      )
+        .toString()
+        .toUpperCase(),
+      unidad: (
+        caso?.unidad ||
+        caso?.des_carpeta ||
+        caso?.dependencia ||
+        "N/A"
+      )
+        .toString()
+        .toUpperCase(),
+      comando: (caso?.comando || caso?.componente || "N/A")
+        .toString()
+        .toUpperCase(),
+      contenido: (
+        caso?.asunto ||
+        caso?.contenido ||
+        caso?.motivo ||
+        this.activeDoc?.asunto ||
+        "Sin contenido de oficio registrado para este expediente."
+      )
+        .toString()
+        .toUpperCase(),
+      instrucciones: (caso?.observacion || caso?.instrucciones || "")
+        .toString()
+        .toUpperCase(),
+    };
+  }
+
   public obtenerWFD(caso: any) {
     this.selectedCase = caso;
     this.showDetailsModal = true;
     this.loadingDetails = true;
     this.modalDoc = null;
+    this.NombreArchivo = "";
+    this.NumeroControl = "";
     this.rcuenta = false;
     this.resumencuenta = "";
     this.nCuenta = "";
     this.cdr.detectChanges();
-    console.log("Validacion");
-    console.log(caso);
-    console.log("Control de datos");
-    this.xAPI = {} as IAPICore;
-    this.xAPI.funcion = "WKF_CObtenerWFD";
-    const numcVal = caso.digital || "";
-    this.xAPI.parametros = `${numcVal}`;
-    this.xAPI.valores = "";
 
-    this.apiService.Ejecutar(this.xAPI).subscribe(
+    const numcVal = (caso?.digital || "").toString().trim();
+    const invalidDigital =
+      !numcVal ||
+      numcVal === "0" ||
+      numcVal.toUpperCase() === "N/A" ||
+      numcVal.toUpperCase() === "S/N";
+
+    // Si el registro no tiene número de control digital asociado, no consultar WKF_CObtenerWFD("")
+    // porque devuelve un documento distinto; mostrar los datos propios del expediente seleccionado.
+    if (invalidDigital) {
+      this.modalDoc = this.buildFallbackModalDoc(caso);
+      this.loadingDetails = false;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const xAPI: IAPICore = {
+      funcion: "WKF_CObtenerWFD",
+      parametros: numcVal,
+      valores: "",
+    };
+
+    this.apiService.Ejecutar(xAPI).subscribe(
       (data) => {
+        if (this.selectedCase !== caso) return;
         if (data && data.Cuerpo && data.Cuerpo.length > 0) {
-          const e = data.Cuerpo[0];
-          this.NombreArchivo = e.anom;
-          this.NumeroControl = e.numc;
-          this.openDetailsModal(caso, e.wfd);
+          const targetUpper = numcVal.toUpperCase();
+          const matched =
+            data.Cuerpo.find((item: any) => {
+              const itemNumc = (item?.numc || "").toString().trim().toUpperCase();
+              return (
+                itemNumc === targetUpper ||
+                (itemNumc && (itemNumc.includes(targetUpper) || targetUpper.includes(itemNumc)))
+              );
+            }) || null;
+
+          if (matched && matched.wfd) {
+            this.NombreArchivo = matched.anom || "";
+            this.NumeroControl = matched.numc || numcVal;
+            this.openDetailsModal(caso, matched.wfd);
+            return;
+          }
         }
+        // Si no hubo coincidencia real con el número digital del registro, usar datos del propio expediente
+        this.modalDoc = this.buildFallbackModalDoc(caso);
+        this.loadingDetails = false;
+        this.cdr.detectChanges();
       },
       (error) => {
         console.error(
-          "Error al consultar obtenerWFD, intentando con identificador directo:",
+          "Error al consultar obtenerWFD, usando datos locales del expediente:",
           error,
         );
+        if (this.selectedCase !== caso) return;
+        this.modalDoc = this.buildFallbackModalDoc(caso);
+        this.loadingDetails = false;
+        this.cdr.detectChanges();
       },
     );
   }
@@ -3250,15 +3519,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.resumencuenta = "";
     this.nCuenta = "";
 
-    const id = idwkf;
+    const xAPI: IAPICore = {
+      funcion: "WKF_CDocumentoDetalle",
+      parametros: `1,1,${idwkf}`,
+      valores: "",
+    };
 
-    this.xAPI = {} as IAPICore;
-    this.xAPI.funcion = "WKF_CDocumentoDetalle";
-    this.xAPI.parametros = `1,1,${idwkf}`;
-    this.xAPI.valores = "";
-
-    this.apiService.Ejecutar(this.xAPI).subscribe(
+    this.apiService.Ejecutar(xAPI).subscribe(
       (data) => {
+        if (this.selectedCase !== caso) return;
         try {
           if (data && data.Cuerpo && data.Cuerpo.length > 0) {
             const e = data.Cuerpo[0];
@@ -3285,9 +3554,14 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
               this.nCuenta = lstSubDoc[0].cuenta || "";
               this.rcuenta = true;
             }
+          } else {
+            this.modalDoc = this.buildFallbackModalDoc(caso);
           }
         } catch (err) {
           console.error("Error al procesar los detalles del documento:", err);
+          if (!this.modalDoc) {
+            this.modalDoc = this.buildFallbackModalDoc(caso);
+          }
         } finally {
           this.loadingDetails = false;
           this.cdr.detectChanges();
@@ -3295,6 +3569,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       },
       (error) => {
         console.error("Error al consultar detalles del documento:", error);
+        if (this.selectedCase !== caso) return;
+        this.modalDoc = this.buildFallbackModalDoc(caso);
         this.loadingDetails = false;
         this.cdr.detectChanges();
       },
@@ -3312,26 +3588,25 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   }
 
   public verPdf(caso: any) {
-    console.log(caso);
-
     let url: any;
+    const hasDigital = !!(caso?.digital && String(caso.digital).trim() !== "");
+    const hasAnom = !!(caso?.anom && String(caso.anom).trim() !== "");
 
-    if (caso.anom == "" || caso.digital != "") {
-      if (!this.NombreArchivo || this.NombreArchivo.trim() === "") {
-        Swal.fire({
-          title: "Atención",
-          text: "El documento digital PDF no ha sido cargado en el sistema.",
-          icon: "warning",
-          confirmButtonColor: "#3a86c8",
-          confirmButtonText: "Aceptar",
-        });
-        return;
-      }
+    if (hasDigital && this.NombreArchivo && this.NombreArchivo.trim() !== "") {
       url = this.apiService.Dws(
         btoa("D" + this.NumeroControl) + "/" + this.NombreArchivo,
       );
-    } else {
+    } else if (hasAnom) {
       url = this.apiService.Dws(btoa("RE" + caso.cedula) + "/" + caso.anom);
+    } else {
+      Swal.fire({
+        title: "Atención",
+        text: "El documento digital PDF no ha sido cargado en el sistema.",
+        icon: "warning",
+        confirmButtonColor: "#3a86c8",
+        confirmButtonText: "Aceptar",
+      });
+      return;
     }
 
     window.open(url, "_blank");
@@ -3515,7 +3790,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       const clone = { ...d };
 
       if (isEmptyHtml) {
-        clone.estadoSincronizacion = "pendiente";
+        clone.estadoSincronizacion =
+          d.estadoSincronizacion === "eliminado" ? "eliminado" : "pendiente";
       } else if (parsedMap.has(ced)) {
         clone.estadoSincronizacion = "sin alteraciones";
         const parsed = parsedMap.get(ced);
@@ -4288,6 +4564,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
   private applyMeritOrder(reorderedValid: any[]): void {
     if (!this.activeDoc) return;
+
+    // Preservar cualquier corrección de nombre hecha directamente en el documento antes de reconstruir la tabla
+    this.syncNamesFromCanvas();
 
     // 1. Asignar orden 1..N a cada militar válido
     reorderedValid.forEach((caso, idx) => {

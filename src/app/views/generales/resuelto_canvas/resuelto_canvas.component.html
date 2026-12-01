@@ -203,7 +203,7 @@
     
     <div class="cases-list" 
          data-section="cases"
-         [attr.contenteditable]="(profile === 'Edicion' || profile === 'Redactor') ? 'true' : 'false'" 
+         [attr.contenteditable]="canEditCasesList ? 'true' : 'false'" 
          spellcheck="false"
          [style.line-height]="documentData?.styles?.lineHeights?.cases ? documentData.styles.lineHeights.cases.toString() : '1.35'"
          style="outline: none; padding: 2px 6px 2px 2px; border-radius: 4px; transition: background-color 0.2s;"

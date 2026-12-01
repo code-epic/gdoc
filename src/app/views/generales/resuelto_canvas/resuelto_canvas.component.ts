@@ -151,7 +151,20 @@ export class ResueltoCanvasComponent
   @Output() resolutionChange = new EventEmitter<string>();
   @Output() initialsChange = new EventEmitter<string>();
   @Output() casesBlur = new EventEmitter<void>();
+  @Output() casesChanged = new EventEmitter<void>();
   @Output() commentAdded = new EventEmitter<void>();
+
+  /** Permite editar la lista de casos/nombres en el documento para perfiles de Resoluciones y Ministro */
+  public get canEditCasesList(): boolean {
+    return (
+      this.profile === "Edicion" ||
+      this.profile === "Redactor" ||
+      this.profile === "Revision" ||
+      this.profile === "Jefe" ||
+      this.profile === "Direccion" ||
+      this.profile === "Aprobador"
+    );
+  }
 
   public currentLineSpacing: number = 1.15;
   private activeElement: HTMLElement | null = null;
@@ -1170,6 +1183,7 @@ export class ResueltoCanvasComponent
 
     // Disparar paginación debouncada para no interrumpir el tipeo del usuario ni congelar la interfaz
     this.casesInput$.next();
+    this.casesChanged.emit();
   }
 
   onCasesListBlur(event: Event, pageIndex: number) {

@@ -1237,6 +1237,78 @@ $tpv-border:     rgba(255, 255, 255, 0.08);
   }
 }
 
+.tpv-case-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  padding: 0 8px 0 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:focus-within {
+    border-color: #ffd166;
+    box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.18);
+  }
+
+  .tpv-case-search-icon {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.82rem;
+    margin-right: 8px;
+    flex-shrink: 0;
+  }
+
+  .tpv-case-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #f8fafc;
+    font-size: 0.85rem;
+
+    &::placeholder {
+      color: rgba(148, 163, 184, 0.7);
+    }
+  }
+
+  .tpv-case-search-count {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #ffd166;
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+
+  .tpv-case-search-clear {
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.55);
+    cursor: pointer;
+    padding: 4px 6px;
+    margin-left: 2px;
+    font-size: 0.8rem;
+    line-height: 1;
+
+    &:hover {
+      color: #ffffff;
+    }
+  }
+}
+
+.tpv-case-search-empty {
+  text-align: center;
+  padding: 16px 12px;
+  font-size: 0.82rem;
+  color: rgba(148, 163, 184, 0.85);
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
 .explorador-list {
   display: flex;
   flex-direction: column;
@@ -1551,7 +1623,7 @@ $tpv-border:     rgba(255, 255, 255, 0.08);
   }
 }
 
-.explorador-list {
+    .explorador-list {
       gap: 10px;
     }
   }
