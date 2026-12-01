@@ -302,7 +302,7 @@
                     </span>
                   </div>
                 </div>
-                <!-- Acción a la derecha: Botón de Fijar el Registro y Botón de Eliminar -->
+                <!-- Acción a la derecha: Botón de Fijar el Registro y Botón NR (No Recomendar) -->
                 <div class="ei-actions" (click)="$event.stopPropagation()">
                   <button type="button"
                           *ngIf="canOrderMerit"
@@ -317,9 +317,8 @@
                           *ngIf="canDeleteCase"
                           class="ei-delete-btn"
                           (click)="eliminarCaso(i)"
-                          title="Eliminar del documento y mover a Historial">
-                    <i class="fas fa-trash-alt"></i>
-                    <span *ngIf="isAprobadorMode">Eliminar</span>
+                          title="No Recomendar (retirar del documento y mover a No Recomendados)">
+                    <span>NR</span>
                   </button>
                   <button type="button" 
                           *ngIf="!canOrderMerit && (caso.digital || caso.anom)" 
@@ -331,11 +330,11 @@
               </div>
             </div>
 
-            <!-- Carpeta / Lista de Historial -->
+            <!-- Carpeta / Lista de No Recomendados -->
             <div class="tpv-eliminados-folder" *ngIf="eliminadoCases.length > 0">
               <div class="folder-header" (click)="showEliminados = !showEliminados">
                 <i class="fas fa-history text-warning"></i>
-                <span>Historial ({{ eliminadoCases.length }})</span>
+                <span>No Recomendados ({{ eliminadoCases.length }})</span>
                 <i class="fas" [ngClass]="showEliminados ? 'fa-chevron-up' : 'fa-chevron-down'" style="margin-left: auto; font-size: 0.8rem;"></i>
               </div>
               <div class="folder-content" *ngIf="showEliminados">
@@ -369,7 +368,7 @@
                       <div class="ei-sync-status mt-1" *ngIf="caso.estadoSincronizacion">
                         <span class="status-indicator status-eliminado">
                           <span class="dot"></span>
-                          {{ caso.estadoSincronizacion | uppercase }}
+                          {{ caso.estadoSincronizacion === 'eliminado' ? 'NO RECOMENDADO' : (caso.estadoSincronizacion | uppercase) }}
                         </span>
                       </div>
                     </div>
@@ -381,6 +380,33 @@
                         <i class="fas fa-undo"></i>
                         <span *ngIf="isAprobadorMode">Restaurar</span>
                       </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Historial de Ajustes por Promoción (excepciones a la regla) -->
+            <div class="tpv-eliminados-folder" *ngIf="ajustesPromocion.length > 0">
+              <div class="folder-header" (click)="showAjustesPromocion = !showAjustesPromocion">
+                <i class="fas fa-exclamation-triangle text-warning"></i>
+                <span>Ajustes de Promoción ({{ ajustesPromocion.length }})</span>
+                <i class="fas" [ngClass]="showAjustesPromocion ? 'fa-chevron-up' : 'fa-chevron-down'" style="margin-left: auto; font-size: 0.8rem;"></i>
+              </div>
+              <div class="folder-content" *ngIf="showAjustesPromocion">
+                <div class="explorador-list">
+                  <div class="explorador-item" *ngFor="let aj of ajustesPromocion.slice().reverse()" style="display:block; padding:10px 12px;">
+                    <div class="ei-name" style="font-size:0.85rem;">{{ aj.nombre }}</div>
+                    <div class="ei-details" style="font-size:0.78rem;">
+                      C.I: {{ aj.cedula }} <span style="margin:0 4px;opacity:.5;">|</span>
+                      <span style="color:#ffd166;">Prom. {{ aj.promocion || 'Desconocida' }}</span>
+                    </div>
+                    <div class="ei-details" style="font-size:0.78rem;">
+                      Posición <strong>{{ aj.desde }}</strong> → <strong>{{ aj.hasta }}</strong>
+                    </div>
+                    <div class="ei-details" style="font-size:0.75rem; color:#fde68a;">{{ aj.motivo }}</div>
+                    <div class="ei-details" style="font-size:0.7rem; opacity:.6;">
+                      {{ aj.usuario }} · {{ aj.fecha | date:'dd/MM/yyyy HH:mm' }}
                     </div>
                   </div>
                 </div>

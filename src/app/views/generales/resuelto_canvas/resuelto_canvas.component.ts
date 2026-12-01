@@ -1947,10 +1947,34 @@ export class ResueltoCanvasComponent
 
     const parser = new DOMParser();
     const doc = parser.parseFromString(allCasesHtml, "text/html");
-    const nodes = Array.from(doc.body.childNodes).filter(
+    const rawNodes = Array.from(doc.body.childNodes).filter(
       (n) => n.nodeName !== "#text" || n.textContent!.trim() !== "",
     );
-    const paragraphs = nodes.map(
+
+    // Consolidar tablas adyacentes de ascenso que fueron divididas en paginaciones previas
+    const mergedNodes: Node[] = [];
+    for (const node of rawNodes) {
+      const prev = mergedNodes[mergedNodes.length - 1] as HTMLElement | undefined;
+      if (
+        prev &&
+        prev.nodeName === "TABLE" &&
+        node.nodeName === "TABLE" &&
+        prev.classList?.contains("ascenso-merit-table") &&
+        (node as HTMLElement).classList?.contains("ascenso-merit-table")
+      ) {
+        const prevTbody = prev.querySelector("tbody") || prev;
+        const currRows = Array.from(
+          ((node as HTMLTableElement).tBodies[0] || (node as HTMLElement)).querySelectorAll(
+            ":scope > tr",
+          ),
+        );
+        currRows.forEach((r) => prevTbody.appendChild(r));
+      } else {
+        mergedNodes.push(node);
+      }
+    }
+
+    const paragraphs = mergedNodes.map(
       (n) => (n as HTMLElement).outerHTML || n.textContent || "",
     );
 
@@ -1969,6 +1993,27 @@ export class ResueltoCanvasComponent
       left: 20,
     };
     const lineHeights = this.documentData?.styles?.lineHeights || {};
+
+    // Zona reservada inferior: el pie de página intermedio (.page-counter-container)
+    // está ubicado a bottom: 15mm (~5mm de alto => llega a 20mm desde el borde inferior).
+    // Reservamos 20mm + margen inferior configurado (mín. 5mm) + 5mm de respiro visual
+    // para que ningún registro toque ni se superponga con las iniciales/numeración/firmas.
+    const userBottomMm = Number(margins.bottom ?? 5);
+    const safeBottomZoneMm = 20 + Math.max(isNaN(userBottomMm) ? 5 : userBottomMm, 5) + 5;
+
+    const isSandboxOverflowing = (sandbox: {
+      pageEl: HTMLElement;
+      casesListEl: HTMLElement;
+    }): boolean => {
+      const cRect = sandbox.pageEl.getBoundingClientRect();
+      const lRect = sandbox.casesListEl.getBoundingClientRect();
+      const pxPerMm = cRect.height > 0 ? cRect.height / 355.6 : 3.7795;
+      const bottomSafePx = safeBottomZoneMm * pxPerMm;
+      return (
+        cRect.bottom - lRect.bottom < bottomSafePx ||
+        sandbox.pageEl.scrollHeight > sandbox.pageEl.clientHeight + 2
+      );
+    };
 
     const createSandboxPage = (
       pageIdx: number,
@@ -1995,12 +2040,12 @@ export class ResueltoCanvasComponent
         headerEl.style.textAlign = "center";
         headerEl.style.lineHeight = "1";
         headerEl.innerHTML = `
-          <p class="m-resolucion-membrete" style="font-weight: bold; text-transform: uppercase; text-align: center; line-height: ${lineHeights.header || 1.75}; margin: 0;">REPÚBLICA BOLIVARIANA DE VENEZUELA</p>
-          <p class="m-resolucion-membrete" style="font-weight: bold; text-transform: uppercase; text-align: center; line-height: ${lineHeights.header || 1.75}; margin: 0;">MINISTERIO DEL PODER POPULAR PARA LA DEFENSA</p>
-          <p class="m-resolucion-membrete" style="font-weight: bold; text-transform: uppercase; text-align: center; line-height: ${lineHeights.header || 1.75}; margin: 0;">DESPACHO DEL MINISTRO</p>
-          <div class="dynamic-row"><p class="m-resolucion-lugar-fecha" style="font-weight: bold; text-align: left; margin-top: 13pt; line-height: 1.15;">Caracas, ${this.documentData.header?.date || ""}</p></div>
-          <div class="dynamic-row"><p class="m-resolucion-data" style="font-weight: bold; text-align: right; line-height: 1.15;">${this.documentData.header?.anniversaries || ""}</p></div>
-          <div class="dynamic-row"><p class="m-resolucion-denominacion" style="font-weight: bold; text-transform: uppercase; text-align: center; margin-top: 13pt; line-height: 1.15;">RESOLUCIÓN N° ${this.documentData.header?.resolutionNum || ""}</p></div>
+          <p class="m-resolucion-membrete" style="font-size: 13pt; font-weight: bold; text-transform: uppercase; text-align: center; line-height: ${lineHeights.header || 1.75}; margin: 0;">REPÚBLICA BOLIVARIANA DE VENEZUELA</p>
+          <p class="m-resolucion-membrete" style="font-size: 13pt; font-weight: bold; text-transform: uppercase; text-align: center; line-height: ${lineHeights.header || 1.75}; margin: 0;">MINISTERIO DEL PODER POPULAR PARA LA DEFENSA</p>
+          <p class="m-resolucion-membrete" style="font-size: 13pt; font-weight: bold; text-transform: uppercase; text-align: center; line-height: ${lineHeights.header || 1.75}; margin: 0;">DESPACHO DEL MINISTRO</p>
+          <div class="dynamic-row"><p class="m-resolucion-lugar-fecha" style="font-size: 13pt; font-weight: bold; text-align: left; margin: 13pt 0 0 0; line-height: 1.15;">Caracas, ${this.documentData.header?.date || ""}</p></div>
+          <div class="dynamic-row"><p class="m-resolucion-data" style="font-size: 13pt; font-weight: bold; text-align: right; margin: 0; line-height: 1.15;">${this.documentData.header?.anniversaries || ""}</p></div>
+          <div class="dynamic-row"><p class="m-resolucion-denominacion" style="font-size: 13pt; font-weight: bold; text-transform: uppercase; text-align: center; margin: 13pt 0 0 0; line-height: 1.15;">RESOLUCIÓN N° ${this.documentData.header?.resolutionNum || ""}</p></div>
         `;
         pageEl.appendChild(headerEl);
 
@@ -2015,9 +2060,11 @@ export class ResueltoCanvasComponent
           "";
         const basamentoP = document.createElement("p");
         basamentoP.className = "m-resolucion-basamento";
+        basamentoP.style.fontSize = "13pt";
         basamentoP.style.textAlign = "justify";
         basamentoP.style.lineHeight = `${lineHeights.basamento || 1.75}`;
-        basamentoP.style.marginTop = "13pt";
+        basamentoP.style.margin = "13pt 0 0 0";
+        basamentoP.style.padding = "2px 6px 2px 2px";
         basamentoP.style.textIndent = "1cm";
         basamentoP.innerHTML = basamentoHtml;
         mainEl.appendChild(basamentoP);
@@ -2029,11 +2076,12 @@ export class ResueltoCanvasComponent
         const resuelveP = document.createElement("p");
         resuelveP.className = "m-resolucion-resuelve";
         resuelveP.setAttribute("data-section", "resuelve");
+        resuelveP.style.fontSize = "13pt";
         resuelveP.style.fontWeight = "bold";
         resuelveP.style.textTransform = "uppercase";
         resuelveP.style.textAlign = "center";
-        resuelveP.style.marginTop = "13pt";
-        resuelveP.style.marginBottom = "13pt";
+        resuelveP.style.margin = "13pt 0 13pt 0";
+        resuelveP.style.padding = "2px 6px 2px 2px";
         resuelveP.style.lineHeight = `${lineHeights.resuelve || 1.15}`;
         resuelveP.innerHTML = resuelveHtml;
         mainEl.appendChild(resuelveP);
@@ -2041,15 +2089,19 @@ export class ResueltoCanvasComponent
         const unicoHtml = this.documentData.body?.unicoParrafo || "";
         const unicoP = document.createElement("p");
         unicoP.className = "m-resolucion-unico";
+        unicoP.style.fontSize = "13pt";
         unicoP.style.textAlign = "justify";
         unicoP.style.lineHeight = `${lineHeights.unico || 1.75}`;
-        unicoP.style.marginTop = "13pt";
+        unicoP.style.margin = "13pt 0 0 0";
+        unicoP.style.padding = "2px 6px 2px 2px";
         unicoP.innerHTML = unicoHtml;
         mainEl.appendChild(unicoP);
 
         const casesListEl = document.createElement("div");
         casesListEl.className = "cases-list";
         casesListEl.style.minHeight = "20px";
+        casesListEl.style.padding = "2px 6px 2px 2px";
+        casesListEl.style.whiteSpace = "pre-wrap";
         casesListEl.style.lineHeight = `${lineHeights.cases || 1.35}`;
         mainEl.appendChild(casesListEl);
 
@@ -2062,7 +2114,7 @@ export class ResueltoCanvasComponent
         headerEl.style.textAlign = "center";
         headerEl.style.marginBottom = "20px";
         headerEl.innerHTML = `
-          <p class="m-resolucion-membrete" style="font-weight: bold; text-transform: uppercase; text-align: center; line-height: 1.75; margin: 0;">
+          <p class="m-resolucion-membrete" style="font-size: 13pt; font-weight: bold; text-transform: uppercase; text-align: center; line-height: 1.75; margin: 0;">
             CONTINUACIÓN DE LA RESOLUCIÓN N° <u>${this.documentData.header?.resolutionNum || ""}</u> DE FECHA <u>${this.documentData.header?.date || ""}</u>
           </p>
         `;
@@ -2076,6 +2128,8 @@ export class ResueltoCanvasComponent
         const casesListEl = document.createElement("div");
         casesListEl.className = "cases-list";
         casesListEl.style.minHeight = "20px";
+        casesListEl.style.padding = "2px 6px 2px 2px";
+        casesListEl.style.whiteSpace = "pre-wrap";
         casesListEl.style.lineHeight = `${lineHeights.cases || 1.35}`;
         mainEl.appendChild(casesListEl);
 
@@ -2100,53 +2154,57 @@ export class ResueltoCanvasComponent
       const child = tempWrapper.firstElementChild || document.createTextNode(p);
       currentSandbox.casesListEl.appendChild(child);
 
-      const canvasRect = currentSandbox.pageEl.getBoundingClientRect();
-      const listRect = currentSandbox.casesListEl.getBoundingClientRect();
-      const isOverflow =
-        canvasRect.bottom - listRect.bottom < 76 ||
-        currentSandbox.pageEl.scrollHeight >
-          currentSandbox.pageEl.clientHeight + 2;
+      let isOverflow = isSandboxOverflowing(currentSandbox);
 
       if (isOverflow && child.nodeName === "TABLE") {
-        // Dividir filas de tabla que desbordan la página actual hacia la siguiente
-        const tableEl = child as HTMLTableElement;
-        const tbody = tableEl.tBodies[0] || tableEl;
-        const rows = Array.from(tbody.querySelectorAll(":scope > tr"));
-        if (rows.length > 1) {
+        // Dividir filas de tabla iterativamente a lo largo de TODAS las hojas necesarias
+        let activeTable = child as HTMLTableElement;
+        while (isSandboxOverflowing(currentSandbox)) {
+          const tbody = activeTable.tBodies[0] || activeTable;
+          const rows = Array.from(tbody.querySelectorAll(":scope > tr"));
+          const hasPriorContent = currentSandbox.casesListEl.childNodes.length > 1;
+          const minRowsOnPage = hasPriorContent ? 0 : 1;
+
+          if (rows.length <= minRowsOnPage) {
+            break;
+          }
+
           const overflowRows: Element[] = [];
-          while (rows.length > 1) {
-            const cRect = currentSandbox.pageEl.getBoundingClientRect();
-            const lRect = currentSandbox.casesListEl.getBoundingClientRect();
-            const stillOverflows =
-              cRect.bottom - lRect.bottom < 76 ||
-              currentSandbox.pageEl.scrollHeight >
-                currentSandbox.pageEl.clientHeight + 2;
-            if (!stillOverflows) break;
+          while (rows.length > minRowsOnPage && isSandboxOverflowing(currentSandbox)) {
             const lastRow = rows.pop()!;
             tbody.removeChild(lastRow);
             overflowRows.unshift(lastRow);
           }
 
-          if (overflowRows.length > 0) {
-            const htmlForPage = currentSandbox.casesListEl.innerHTML;
-            newPages.push({
-              pageIndex: currentPageIdx,
-              headerHtml: "",
-              casesHtml: htmlForPage,
-              casesHtmlSafe: this.sanitizer.bypassSecurityTrustHtml(htmlForPage),
-            });
-
-            currentPageIdx++;
-            currentSandbox = createSandboxPage(currentPageIdx);
-
-            const nextTable = tableEl.cloneNode(false) as HTMLTableElement;
-            const nextTbody = document.createElement("tbody");
-            overflowRows.forEach((r) => nextTbody.appendChild(r));
-            nextTable.appendChild(nextTbody);
-            currentSandbox.casesListEl.appendChild(nextTable);
-            continue;
+          if (overflowRows.length === 0) {
+            break;
           }
+
+          // Si no cupo ni una sola fila de la tabla en la página actual (que tenía contenido previo),
+          // retirar la tabla vacía antes de cerrar la página actual.
+          if (rows.length === 0 && activeTable.parentNode === currentSandbox.casesListEl) {
+            currentSandbox.casesListEl.removeChild(activeTable);
+          }
+
+          const htmlForPage = currentSandbox.casesListEl.innerHTML;
+          newPages.push({
+            pageIndex: currentPageIdx,
+            headerHtml: "",
+            casesHtml: htmlForPage,
+            casesHtmlSafe: this.sanitizer.bypassSecurityTrustHtml(htmlForPage),
+          });
+
+          currentPageIdx++;
+          currentSandbox = createSandboxPage(currentPageIdx);
+
+          const nextTable = activeTable.cloneNode(false) as HTMLTableElement;
+          const nextTbody = document.createElement("tbody");
+          overflowRows.forEach((r) => nextTbody.appendChild(r));
+          nextTable.appendChild(nextTbody);
+          currentSandbox.casesListEl.appendChild(nextTable);
+          activeTable = nextTable;
         }
+        continue;
       }
 
       if (isOverflow && currentSandbox.casesListEl.childNodes.length > 1) {
@@ -2173,27 +2231,38 @@ export class ResueltoCanvasComponent
       casesHtmlSafe: this.sanitizer.bypassSecurityTrustHtml(finalHtml),
     });
 
-    // Evaluar desbordamiento del pie de página
+    // Evaluar desbordamiento del pie de página y firmas en la última hoja
     const footerClone = document.createElement("footer");
     footerClone.className = "doc-footer";
     footerClone.style.marginTop = "0.5cm";
     footerClone.style.minHeight = "35mm";
     footerClone.innerHTML = `
-      <p class="m-resolucion-comuniquese" style="margin-left: 1cm; margin-bottom: 13pt;">Comuníquese y publíquese.</p>
-      <p class="m-resolucion-ejecutivo" style="margin-left: 1cm;">Por el Ejecutivo Nacional,</p>
+      <p class="m-resolucion-comuniquese" style="font-size: 13pt; margin-left: 1cm; margin-bottom: 13pt; margin-top: 0; line-height: ${lineHeights.footer || 1.15};">Comuníquese y publíquese.</p>
+      <p class="m-resolucion-ejecutivo" style="font-size: 13pt; margin-left: 1cm; margin-top: 0; margin-bottom: 0; line-height: ${lineHeights.footer || 1.15};">Por el Ejecutivo Nacional,</p>
       <div class="m-resolucion-firma-container" style="margin-top: 20pt; margin-left: 35%; width: 65%; text-align: center;">
         <div class="signatory-info">
-          <p class="m-resolucion-firma-text" style="font-weight: bold; line-height: 2.05;">${this.documentData.signatures?.mainSignatory || ""}</p>
-          <p class="m-resolucion-firma-text" style="font-weight: bold; line-height: 2.05;">${this.documentData.signatures?.signatoryTitle || ""}</p>
-          <p class="m-resolucion-firma-text" style="font-weight: bold; line-height: 2.05;">${this.documentData.signatures?.signatoryRole || ""}</p>
+          <p class="m-resolucion-firma-text" style="font-size: 13pt; font-weight: bold; line-height: 1.5; margin: 0;">${this.documentData.signatures?.mainSignatory || ""}</p>
+          <p class="m-resolucion-firma-text" style="font-size: 13pt; font-weight: bold; line-height: 1.5; margin: 0;">${this.documentData.signatures?.signatoryTitle || ""}</p>
+          <p class="m-resolucion-firma-text" style="font-size: 13pt; font-weight: bold; line-height: 1.5; margin: 0;">${this.documentData.signatures?.signatoryRole || ""}</p>
         </div>
+      </div>
+      <div style="clear: both;"></div>
+      <div class="relative-page-footer" style="margin-top: 5pt; font-family: 'Tahoma', sans-serif; text-align: left;">
+        <div style="font-size: 8pt; padding: 2px 4px; display: inline-block;">${this.documentData.signatures?.initials || ""}</div>
+        ${newPages.length > 1 ? `<div style="text-align: center; font-size: 10pt; margin-top: 5mm;">${newPages.length} de ${newPages.length}</div>` : ""}
       </div>
     `;
     currentSandbox.pageEl.appendChild(footerClone);
 
+    const lastCanvasRect = currentSandbox.pageEl.getBoundingClientRect();
+    const footerRect = footerClone.getBoundingClientRect();
+    const pxPerMmLast = lastCanvasRect.height > 0 ? lastCanvasRect.height / 355.6 : 3.7795;
+    const lastPageBottomMarginPx = Math.max(isNaN(userBottomMm) ? 5 : userBottomMm, 10) * pxPerMmLast;
+
     if (
+      lastCanvasRect.bottom - footerRect.bottom < lastPageBottomMarginPx ||
       currentSandbox.pageEl.scrollHeight >
-      currentSandbox.pageEl.clientHeight + 2
+        currentSandbox.pageEl.clientHeight + 2
     ) {
       newPages.push({
         pageIndex: newPages.length,

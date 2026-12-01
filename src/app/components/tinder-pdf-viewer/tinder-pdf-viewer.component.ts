@@ -153,6 +153,13 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public dragCaseIndex: number | null = null;
   public dragOverCaseIndex: number | null = null;
   public isPromptingMeritChange = false;
+  public showAjustesPromocion = true;
+
+  /** Historial de ajustes que violan la regla de promoción (no bloqueante) */
+  public get ajustesPromocion(): any[] {
+    const doc: any = this.activeDoc;
+    return doc && Array.isArray(doc.ajustesPromocion) ? doc.ajustesPromocion : [];
+  }
 
   public get isAscensoDoc(): boolean {
     const asunto = (this.activeDoc?.asunto || this.activeDoc?.tipo || "")
@@ -187,6 +194,27 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   }
 
   public get canDeleteCase(): boolean {
+    if (
+      !this.useCanvas ||
+      !this.isAscensoDoc ||
+      this.validCases.length + this.eliminadoCases.length <= 1
+    ) {
+      return false;
+    }
+
+    const isAllowedProfile =
+      this.profile === "Edicion" ||
+      this.profile === "Redactor" ||
+      this.profile === "Revision" ||
+      this.profile === "Jefe" ||
+      this.profile === "Direccion" ||
+      this.profile === "Aprobador" ||
+      this.isAprobadorMode;
+
+    if (isAllowedProfile) {
+      return true;
+    }
+
     const cargo = (this.jwtData?.userCargo || "").trim().toUpperCase();
     const role = (this.jwtData?.userRole || "").trim().toUpperCase();
     const perfil = (
@@ -196,12 +224,13 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     )
       .trim()
       .toUpperCase();
-    const esMinistroPerfil =
+    return (
       this.isMinistro ||
       cargo.includes("MINISTRO") ||
       role.includes("MINISTRO") ||
-      perfil.includes("MINISTRO");
-    return this.canOrderMerit && esMinistroPerfil;
+      perfil.includes("MINISTRO") ||
+      perfil.includes("APROB")
+    );
   }
 
   public get validCases() {
@@ -1731,6 +1760,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       styles: this.activeDoc.styles || null,
       ediciones: this.activeDoc.ediciones,
       comentarios: this.activeDoc.comentarios || [],
+      ajustes_promocion: (this.activeDoc as any).ajustesPromocion || [],
     };
 
     let obj = {
@@ -2588,6 +2618,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           if (pgTemplate.task.comentarios) {
             doc.comentarios = pgTemplate.task.comentarios;
           }
+          if (Array.isArray(pgTemplate.task.ajustes_promocion)) {
+            (doc as any).ajustesPromocion = pgTemplate.task.ajustes_promocion;
+          }
           // Restaurar orden de mérito si fue guardado en documentos_originales (solo si hay más de 1 militar)
           if (
             this.isAscensoDoc &&
@@ -2666,11 +2699,21 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           .map((d: any) => this.normalizeCedula(d.cedula || d.persona?.cedula || ""))
           .join(",");
 
+        // Si existen ajustes manuales aprobados (excepciones de promoción),
+        // se respeta el orden guardado; si no, se agrupa por promoción (más alta → más baja).
+        const hasOverrides =
+          Array.isArray((doc as any).ajustesPromocion) &&
+          (doc as any).ajustesPromocion.length > 0;
         doc.documentos.sort((a: any, b: any) => {
-          const yearA = this.getPromocionYear(a);
-          const yearB = this.getPromocionYear(b);
-          if (yearA !== null && yearB !== null && yearA !== yearB) {
-            return yearB - yearA;
+          if (!hasOverrides) {
+            const yearA = this.getPromocionYear(a);
+            const yearB = this.getPromocionYear(b);
+            // Promoción desconocida al final del listado
+            const ya = yearA === null ? -Infinity : yearA;
+            const yb = yearB === null ? -Infinity : yearB;
+            if (ya !== yb) {
+              return yb > ya ? 1 : -1;
+            }
           }
           const oa =
             a.orden != null && Number(a.orden) > 0
@@ -3565,22 +3608,52 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     return year;
   }
 
-  private validateMeritOrderByPromocion(list: any[]): {
+  /**
+   * Valida la regla de promoción SOLO para el militar movido, comparándolo
+   * contra los registros que realmente "cruzó" en el movimiento.
+   * Regla: un militar de promoción más baja (año menor) no debe quedar por
+   * encima de uno de promoción más alta (año mayor).
+   */
+  private validateMeritOrderByPromocion(
+    reordered: any[],
+    original: any[],
+    moved: any,
+  ): {
     valid: boolean;
     reason?: string;
   } {
-    for (let i = 0; i < list.length; i++) {
-      const yearI = this.getPromocionYear(list[i]);
-      if (yearI === null) continue;
-      for (let j = i + 1; j < list.length; j++) {
-        const yearJ = this.getPromocionYear(list[j]);
-        if (yearJ === null) continue;
-        if (yearI < yearJ) {
-          return {
-            valid: false,
-            reason: `Un militar de la promoción ${yearI} no puede ubicarse por encima de uno de la promoción ${yearJ}.`,
-          };
-        }
+    const yMoved = this.getPromocionYear(moved);
+    if (yMoved === null) return { valid: true };
+
+    const prevIdx = original.indexOf(moved);
+    const newIdx = reordered.indexOf(moved);
+    if (prevIdx === -1 || newIdx === -1 || prevIdx === newIdx) {
+      return { valid: true };
+    }
+    const prevAbove = new Set(original.slice(0, prevIdx));
+    const newAbove = new Set(reordered.slice(0, newIdx));
+    const nombre = this.getCasoDisplayName(moved);
+
+    // Subió: quedó por encima de registros que antes estaban arriba
+    for (const x of Array.from(prevAbove)) {
+      if (newAbove.has(x)) continue;
+      const y = this.getPromocionYear(x);
+      if (y !== null && y > yMoved) {
+        return {
+          valid: false,
+          reason: `${nombre} (promoción ${yMoved}) quedaría por encima de ${this.getCasoDisplayName(x)} (promoción ${y}).`,
+        };
+      }
+    }
+    // Bajó: registros que antes estaban debajo quedan ahora por encima
+    for (const x of Array.from(newAbove)) {
+      if (prevAbove.has(x)) continue;
+      const y = this.getPromocionYear(x);
+      if (y !== null && y < yMoved) {
+        return {
+          valid: false,
+          reason: `${this.getCasoDisplayName(x)} (promoción ${y}) quedaría por encima de ${nombre} (promoción ${yMoved}).`,
+        };
       }
     }
     return { valid: true };
@@ -3752,7 +3825,54 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       targetIndex,
     );
     if (!reordered) return false;
-    return this.validateMeritOrderByPromocion(reordered).valid;
+    return true;
+  }
+
+  /**
+   * Alerta no bloqueante de la regla de promoción. Si el usuario confirma,
+   * se registra el ajuste en el historial de ajustes de promoción.
+   */
+  private async confirmPromocionOverride(
+    reason: string,
+    caso: any,
+    fromIndex: number,
+    toIndex: number,
+  ): Promise<boolean> {
+    const nombre = this.getCasoDisplayName(caso) || "el militar";
+    const result = await Swal.fire({
+      title: "Alerta de orden por promoción",
+      html: `
+        <div style="text-align:left; font-size:0.95rem; line-height:1.5;">
+          <p style="margin-bottom:10px;">${reason}</p>
+          <p>¿Aún así desea mover a <strong>${nombre}</strong> de la posición
+          <strong>${fromIndex + 1}</strong> a la <strong>${toIndex + 1}</strong>?</p>
+          <p style="font-size:0.85rem; opacity:0.8;">El ajuste quedará registrado en el historial.</p>
+        </div>`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Sí, realizar cambio",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#f5b942",
+      cancelButtonColor: "#e07a5f",
+      reverseButtons: true,
+    });
+    if (!result.isConfirmed) return false;
+
+    const doc: any = this.activeDoc;
+    if (doc) {
+      if (!Array.isArray(doc.ajustesPromocion)) doc.ajustesPromocion = [];
+      doc.ajustesPromocion.push({
+        cedula: caso?.cedula || caso?.persona?.cedula || "",
+        nombre,
+        promocion: this.getPromocionYear(caso),
+        desde: fromIndex + 1,
+        hasta: toIndex + 1,
+        motivo: reason,
+        usuario: this.jwtData?.userName || this.jwtData?.userLogin || "Usuario",
+        fecha: new Date().toISOString(),
+      });
+    }
+    return true;
   }
 
   private showPromocionOrderWarning(reason: string): void {
@@ -3812,7 +3932,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     }
   }
 
-  public onCaseDrop(event: DragEvent, toIndex: number): void {
+  public async onCaseDrop(event: DragEvent, toIndex: number): Promise<void> {
     if (!this.canOrderMerit) return;
     event.preventDefault();
     const fromIndex = this.dragCaseIndex;
@@ -3831,10 +3951,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       return;
     }
     if (!reordered) return;
-    const check = this.validateMeritOrderByPromocion(reordered);
+    const check = this.validateMeritOrderByPromocion(reordered, list, list[fromIndex]);
     if (!check.valid) {
-      this.showPromocionOrderWarning(check.reason!);
-      return;
+      const ok = await this.confirmPromocionOverride(
+        check.reason!,
+        list[fromIndex],
+        fromIndex,
+        reordered.indexOf(list[fromIndex]),
+      );
+      if (!ok) return;
     }
     this.applyMeritOrder(reordered);
   }
@@ -3844,7 +3969,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.dragOverCaseIndex = null;
   }
 
-  public moveCaseOrder(fromIndex: number, delta: number): void {
+  public async moveCaseOrder(fromIndex: number, delta: number): Promise<void> {
     if (!this.canOrderMerit) return;
     const list = [...this.validCases];
     if (fromIndex < 0 || fromIndex >= list.length || list[fromIndex]?.fijado) {
@@ -3858,10 +3983,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       toIndex,
     );
     if (!reordered) return;
-    const check = this.validateMeritOrderByPromocion(reordered);
+    const check = this.validateMeritOrderByPromocion(reordered, list, list[fromIndex]);
     if (!check.valid) {
-      this.showPromocionOrderWarning(check.reason!);
-      return;
+      const ok = await this.confirmPromocionOverride(
+        check.reason!,
+        list[fromIndex],
+        fromIndex,
+        reordered.indexOf(list[fromIndex]),
+      );
+      if (!ok) return;
     }
     this.applyMeritOrder(reordered);
   }
@@ -3902,10 +4032,27 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       input.value = String(fromIndex + 1);
       return;
     }
-    const check = this.validateMeritOrderByPromocion(reordered);
+    const check = this.validateMeritOrderByPromocion(reordered, list, list[fromIndex]);
     if (!check.valid) {
-      input.value = String(fromIndex + 1);
-      this.showPromocionOrderWarning(check.reason!);
+      // Regla de promoción: alerta NO bloqueante, se pide confirmación y se registra
+      this.isPromptingMeritChange = true;
+      try {
+        const ok = await this.confirmPromocionOverride(
+          check.reason!,
+          list[fromIndex],
+          fromIndex,
+          toIndex,
+        );
+        if (!ok) {
+          input.value = String(fromIndex + 1);
+          return;
+        }
+        input.value = String(clamped);
+        this.applyMeritOrder(reordered);
+        this.cdr.detectChanges();
+      } finally {
+        this.isPromptingMeritChange = false;
+      }
       return;
     }
 
@@ -3987,11 +4134,11 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       .toUpperCase();
 
     const confirm = await Swal.fire({
-      title: "¿Está seguro de eliminar este registro?",
-      html: `¿Desea eliminar a <strong>${militarNombre}</strong> del documento y moverlo al Historial?`,
+      title: "¿Está seguro de marcar como No Recomendado?",
+      html: `¿Desea marcar como <strong>No Recomendado (NR)</strong> a <strong>${militarNombre}</strong>, retirarlo del documento y moverlo a No Recomendados?`,
       icon: "warning",
       showCancelButton: true,
-      confirmButtonText: "Sí, eliminar",
+      confirmButtonText: "Sí, No Recomendar",
       cancelButtonText: "Cancelar",
       confirmButtonColor: "#e07a5f",
       cancelButtonColor: "#6c757d",
@@ -4048,8 +4195,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     Swal.fire({
       icon: "success",
-      title: "Registro eliminado",
-      text: `${militarNombre} ha sido eliminado del documento y movido al Historial.`,
+      title: "Marcado como No Recomendado",
+      text: `${militarNombre} ha sido retirado del documento y movido a No Recomendados.`,
       timer: 2000,
       showConfirmButton: false,
     });
@@ -4232,7 +4379,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       })
       .join("\n");
 
-    return `<table class="ascenso-merit-table" style="width: 100%; border-collapse: collapse; border: none; line-height: 1.5; margin-top: 6pt; margin-bottom: 6pt;">
+    return `<table class="ascenso-merit-table" style="width: 100%; border-collapse: collapse; border: none; font-family: 'Tahoma', sans-serif; font-size: 13pt; line-height: 1.5; margin-top: 6pt; margin-bottom: 6pt;">
       <tbody>
         ${rows}
       </tbody>

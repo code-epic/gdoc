@@ -497,10 +497,57 @@
   box-sizing: border-box;
   background: white;
   color: #000;
-  
-  .a4-canvas {
+  font-family: 'Tahoma', sans-serif;
+  font-size: 13pt;
+
+  ::ng-deep .a4-canvas {
     box-shadow: none !important;
     border: none !important;
+    font-family: 'Tahoma', sans-serif;
+    font-size: 13pt;
+    color: #000;
+  }
+
+  ::ng-deep p {
+    margin: 0;
+    padding: 0 6px 0 0;
+  }
+
+  ::ng-deep .doc-header {
+    text-align: center;
+    margin-bottom: 0;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  ::ng-deep .doc-body {
+    text-align: justify;
+    font-size: 13pt;
+    flex: 0 0 auto;
+  }
+
+  ::ng-deep .cases-list {
+    min-height: 20px;
+    padding: 2px 6px 2px 2px;
+    tab-size: 0.75cm;
+    white-space: pre-wrap;
+  }
+
+  ::ng-deep table.ascenso-merit-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: none !important;
+    font-family: 'Tahoma', sans-serif;
+    font-size: 13pt;
+    line-height: 1.5;
+
+    tr, td, th {
+      border: none !important;
+      background: transparent;
+      font-family: 'Tahoma', sans-serif;
+      font-size: 13pt;
+      line-height: 1.5;
+    }
   }
 }
 

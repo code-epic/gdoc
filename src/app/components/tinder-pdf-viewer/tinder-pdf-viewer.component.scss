@@ -863,17 +863,20 @@ $tpv-border:     rgba(255, 255, 255, 0.08);
   }
 
   .ei-delete-btn {
-    width: 26px;
+    min-width: 34px;
+    width: auto;
     height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
+    padding: 0 7px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.6);
-    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
     cursor: pointer;
     transition: all 0.15s ease;
 
@@ -1565,14 +1568,14 @@ $tpv-border:     rgba(255, 255, 255, 0.08);
   border-left: 3px solid transparent; 
   
   &.estado-eliminado {
-    opacity: 0.55;
+    opacity: 0.75;
     background: transparent;
     border: none;
     padding-left: 13px; // to offset the lost border
     
     .ei-name, .ei-details {
-      text-decoration: line-through;
-      color: rgba(255, 255, 255, 0.4) !important;
+      text-decoration: none;
+      color: rgba(255, 255, 255, 0.72) !important;
     }
   }
 
