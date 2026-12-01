@@ -2439,6 +2439,19 @@ export class DocumentoComponent implements OnInit, OnDestroy {
   // PAGINACIÓN LIGERA (20 POR PÁGINA) PARA TABLA DE CUENTAS Y MODAL CSV
   // =========================================================================
 
+  get esCargaMasivaCsvHabilitada(): boolean {
+    const tipo = (this.Doc?.tipo || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+    return this.puntocuenta || (this.resolucion && tipo === "resolucion");
+  }
+
+  get tituloModalCargaCsv(): string {
+    return this.puntocuenta ? "Punto de Cuenta" : "Resolución";
+  }
+
   get lstCuentaPaginada(): any[] {
     const start = (this.pageCuenta - 1) * this.pageSizeCuenta;
     return (this.lstCuenta || []).slice(start, start + this.pageSizeCuenta);
@@ -2954,7 +2967,7 @@ export class DocumentoComponent implements OnInit, OnDestroy {
 
     // Evitar duplicados exactos (misma cédula y misma cuenta) en lstCuenta
     const yaExiste = this.lstCuenta.some(
-      (el) => el.cedula === item.cedula && el.cuenta === cuentaStr,
+      (el) => el.cedula === item.cedula && (el.cuenta || "") === cuentaStr,
     );
 
     if (!yaExiste) {

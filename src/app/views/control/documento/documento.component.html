@@ -665,7 +665,7 @@
                                                 (click)="mensajeAgregarCuenta()">
                                                 <mat-icon style="font-size: 18px;">add</mat-icon>
                                             </button>
-                                            <button *ngIf="!editar && puntocuenta" type="button"
+                                            <button *ngIf="!editar && esCargaMasivaCsvHabilitada" type="button"
                                                 class="btn btn-clip-csv text-white ml-1 position-relative"
                                                 title="Cargar listado masivo CSV (Cédula, Nombre, Componente/Cargo, Clasificación)"
                                                 [disabled]="csvIsProcessing"
@@ -894,7 +894,7 @@
                 </div>
                 <div>
                     <h4 class="modal-title mb-0 font-weight-bold" style="color: #2c7a7b; font-size: 1.12rem;">
-                        Carga Masiva de Personal (CSV) - Punto de Cuenta
+                        Carga Masiva de Personal (CSV) - {{ tituloModalCargaCsv }}
                     </h4>
                     <small class="text-muted">
                         Soporta separadores <b>;</b> y <b>,</b> | Columnas: <span class="text-teal font-weight-bold">Cédula, Nombre, Componente/Cargo, Clasificación</span>
@@ -1079,7 +1079,7 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" *ngIf="csvProcessedList.length > 0">
                 <span class="small font-weight-bold text-muted">
                     <i class="fas fa-list-check mr-1 text-teal"></i>
-                    Registros procesados e insertados en la cuenta (mostrando 20 por página para máxima fluidez)
+                    Registros procesados e insertados en la lista (mostrando 20 por página para máxima fluidez)
                 </span>
                 <div class="d-flex align-items-center" *ngIf="totalPaginasCsvModal > 1">
                     <button type="button" class="btn btn-sm btn-pastel-outline mr-1"
@@ -1137,7 +1137,7 @@
                 <img src="./assets/img/brand/mppd.png" alt="MPPD" style="height: 58px; opacity: 0.85;" class="mb-2"
                     onerror="this.src='./assets/img/brand/escudo.png'">
                 <h6 class="font-weight-bold mb-1" style="color: #234e52;">
-                    Asistente de Carga Masiva para Puntos de Cuenta (Hasta 1200+ registros)
+                    Asistente de Carga Masiva para {{ tituloModalCargaCsv }} (Hasta 1200+ registros)
                 </h6>
                 <p class="text-muted small mb-0 mx-auto" style="max-width: 580px;">
                     Seleccione un archivo <b>.CSV</b> separado por punto y coma (<code>;</code>) o coma (<code>,</code>)
