@@ -204,6 +204,13 @@
               </div>
               <div class="tpv-merit-badges" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <button type="button"
+                        class="tpv-merit-add-btn"
+                        *ngIf="canAddProfessional"
+                        (click)="toggleAddProfPanel()"
+                        [title]="showAddProfPanel ? 'Cerrar panel de agregar profesional' : 'Agregar profesional por cédula'">
+                  <i class="fas" [ngClass]="showAddProfPanel ? 'fa-times' : 'fa-user-plus'"></i>
+                </button>
+                <button type="button"
                         class="tpv-merit-unpin-all-btn"
                         *ngIf="unknownPromocionCount > 0"
                         [disabled]="syncingPromociones"
@@ -237,6 +244,45 @@
               <i class="fas" [ngClass]="savingMeritOrder ? 'fa-spinner fa-spin' : 'fa-check-circle'"></i>
               <span>{{ savingMeritOrder ? 'Guardando...' : (isAprobadorMode ? 'Guardar Orden de Mérito' : 'Guardar Orden') }}</span>
             </button>
+          </div>
+
+          <!-- Panel para agregar un profesional por cédula (búsqueda automática en Datos Básicos) -->
+          <div class="tpv-add-prof-panel" *ngIf="showAddProfPanel && canAddProfessional">
+            <div class="tpv-add-prof-title">
+              <i class="fas fa-user-plus mr-1"></i> Agregar Profesional al Documento
+            </div>
+            <div class="tpv-add-prof-search-row">
+              <input type="text"
+                     class="tpv-add-prof-input"
+                     [(ngModel)]="newProfCedula"
+                     (keydown.enter)="buscarProfesionalParaAgregar()"
+                     placeholder="Ingrese C.I. (ej: 17596517)"
+                     autocomplete="off"
+                     spellcheck="false">
+              <button type="button"
+                      class="tpv-add-prof-search-btn"
+                      [disabled]="searchingNewProf"
+                      (click)="buscarProfesionalParaAgregar()">
+                <i class="fas" [ngClass]="searchingNewProf ? 'fa-spinner fa-spin' : 'fa-search'"></i>
+                <span>{{ searchingNewProf ? 'Buscando...' : 'Buscar' }}</span>
+              </button>
+            </div>
+            <div class="tpv-add-prof-error" *ngIf="newProfError">
+              <i class="fas fa-exclamation-circle mr-1"></i> {{ newProfError }}
+            </div>
+            <div class="tpv-add-prof-preview" *ngIf="newProfPreview">
+              <div class="tpv-add-prof-preview-name">{{ newProfPreview.nombres_apellidos }}</div>
+              <div class="tpv-add-prof-preview-meta">
+                <span>C.I: {{ newProfPreview.cedula }}</span>
+                <span *ngIf="newProfPreview.anio_promocion" style="color: #ffd166; font-weight: 600;"> · Prom. {{ newProfPreview.anio_promocion }}</span>
+                <span *ngIf="!newProfPreview.anio_promocion" style="color: #94a3b8; font-style: italic;"> · Prom. Desconocida</span>
+              </div>
+              <button type="button"
+                      class="tpv-add-prof-confirm-btn"
+                      (click)="confirmarAgregarProfesional()">
+                <i class="fas fa-plus-circle mr-1"></i> Agregar al Documento
+              </button>
+            </div>
           </div>
 
           <!-- Si hay casos (agrupados o nuevos extraídos) -->

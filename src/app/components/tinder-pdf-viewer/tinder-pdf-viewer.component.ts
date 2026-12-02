@@ -199,6 +199,17 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public syncingPromociones = false;
   private lastPromocionSyncAt = 0;
 
+  /* ── Agregar profesional manualmente al documento ────── */
+  public showAddProfPanel = false;
+  public newProfCedula = "";
+  public searchingNewProf = false;
+  public newProfError = "";
+  public newProfPreview: any = null;
+
+  public get canAddProfessional(): boolean {
+    return this.useCanvas && this.isMeritEditableProfile;
+  }
+
   public get unknownPromocionCount(): number {
     if (!this.isAscensoDoc) return 0;
     return this.validCases.filter((c: any) => this.getPromocionYear(c) === null)
@@ -2892,6 +2903,29 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           if (pgTemplate.task.orden_merito_guardado === true) {
             this.hasSavedMeritOrder = true;
           }
+          // Restaurar profesionales agregados manualmente que fueron guardados en documentos_originales
+          if (
+            Array.isArray(pgTemplate.task.documentos_originales) &&
+            Array.isArray(doc.documentos)
+          ) {
+            const existingCedulas = new Set<string>(
+              doc.documentos
+                .map((d: any) =>
+                  this.normalizeCedula(d.cedula || d.persona?.cedula || ""),
+                )
+                .filter((c: string) => c.length > 0),
+            );
+            pgTemplate.task.documentos_originales.forEach((orig: any) => {
+              const ced = this.normalizeCedula(
+                orig?.cedula || orig?.persona?.cedula || "",
+              );
+              if (ced && !existingCedulas.has(ced) && orig?.agregadoManualmente) {
+                doc.documentos.push({ ...orig });
+                existingCedulas.add(ced);
+              }
+            });
+          }
+
           // Restaurar orden de mérito, fijados, no recomendados y nombres editados si fueron guardados
           if (
             this.isAscensoDoc &&
@@ -2918,6 +2952,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
                   nombres_apellidos: orig.nombres_apellidos,
                   nombres: orig.nombres,
                   apellidos: orig.apellidos,
+                  promocion: orig.promocion,
+                  fecha_ingreso: orig.fecha_ingreso,
+                  anio_promocion: orig.anio_promocion,
                 });
               },
             );
@@ -2948,6 +2985,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
                   }
                   if (saved.apellidos !== undefined) {
                     d.apellidos = saved.apellidos;
+                  }
+                  if (saved.promocion && !this.getPromocionYear(d)) {
+                    d.promocion = saved.promocion;
+                  }
+                  if (saved.fecha_ingreso && !d.fecha_ingreso) {
+                    d.fecha_ingreso = saved.fecha_ingreso;
+                  }
+                  if (saved.anio_promocion && !d.anio_promocion) {
+                    d.anio_promocion = saved.anio_promocion;
                   }
                 }
               });
@@ -3074,6 +3120,10 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.caseSearchQuery = "";
     this.selectedHistoryPerfil = "";
+    this.showAddProfPanel = false;
+    this.newProfCedula = "";
+    this.newProfPreview = null;
+    this.newProfError = "";
     this.loadPhotosForCases();
 
     this.loadingPdf = true;
@@ -4976,6 +5026,215 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           .replace(/^_|_$/g, "")
       : "";
     pdf.save(`Historial_Modificaciones${safePerfil}_${safeCarpeta}.pdf`);
+  }
+
+  public toggleAddProfPanel(): void {
+    this.showAddProfPanel = !this.showAddProfPanel;
+    if (!this.showAddProfPanel) {
+      this.newProfCedula = "";
+      this.newProfPreview = null;
+      this.newProfError = "";
+      this.searchingNewProf = false;
+    }
+  }
+
+  public buscarProfesionalParaAgregar(): void {
+    if (!this.canAddProfessional || !this.activeDoc || this.searchingNewProf) {
+      return;
+    }
+    const cleanCed = this.normalizeCedula(this.newProfCedula);
+    this.newProfError = "";
+    this.newProfPreview = null;
+
+    if (!cleanCed || cleanCed.length < 5) {
+      this.newProfError = "Ingrese un número de cédula válido.";
+      return;
+    }
+
+    // Verificar si ya está en la lista activa
+    const existsActive = this.validCases.some(
+      (c: any) =>
+        this.normalizeCedula(c?.cedula || c?.persona?.cedula || "") === cleanCed,
+    );
+    if (existsActive) {
+      this.newProfError = `La cédula ${cleanCed} ya se encuentra en la lista de profesionales.`;
+      return;
+    }
+
+    // Verificar si está en No Recomendados
+    const existsNR = this.eliminadoCases.find(
+      (c: any) =>
+        this.normalizeCedula(c?.cedula || c?.persona?.cedula || "") === cleanCed,
+    );
+    if (existsNR) {
+      this.newProfError = `La cédula ${cleanCed} está en No Recomendados. Puede restaurarla desde esa sección.`;
+      return;
+    }
+
+    this.searchingNewProf = true;
+    this.cdr.detectChanges();
+
+    const xAPI: IAPICore = {
+      funcion:
+        environment.funcion.DATOS_BASICOS_CONSULTAR || "MPPD_CDatosBasicos",
+      parametros: cleanCed,
+      valores: "",
+    };
+
+    this.apiService.Ejecutar(xAPI).subscribe(
+      (data: any) => {
+        this.searchingNewProf = false;
+        if (data && Array.isArray(data.Cuerpo) && data.Cuerpo.length > 0) {
+          const db = data.Cuerpo[0];
+          const nombreCompleto = (
+            db.nombres_apellidos ||
+            db.nombres ||
+            db.nombre ||
+            ""
+          )
+            .toString()
+            .replace(/\s+/g, " ")
+            .trim()
+            .toUpperCase();
+
+          const rawPromo =
+            db.promocion ??
+            db.fecha_ingreso ??
+            db.f_ingreso ??
+            db.fecha_graduacion ??
+            db.anio_promocion ??
+            "";
+          const promoYear = this.getPromocionYear({ promocion: rawPromo });
+
+          this.newProfPreview = {
+            cedula: cleanCed,
+            nombres_apellidos: nombreCompleto || "SIN NOMBRE",
+            nombres: nombreCompleto || "SIN NOMBRE",
+            apellidos: "",
+            promocion: rawPromo || "",
+            fecha_ingreso: rawPromo || "",
+            anio_promocion: promoYear,
+            grado:
+              db.des_grado ||
+              (typeof db.grado === "string" && isNaN(Number(db.grado))
+                ? db.grado
+                : ""),
+            componente:
+              db.des_componente ||
+              (typeof db.componente === "string" && isNaN(Number(db.componente))
+                ? db.componente
+                : ""),
+            ultimo_ascenso: db.ultimo_ascenso || "",
+            rawDb: db,
+          };
+        } else {
+          this.newProfError = `No se encontraron datos básicos para la cédula ${cleanCed}.`;
+        }
+        this.cdr.detectChanges();
+      },
+      (err) => {
+        console.error("Error buscando profesional en Datos Básicos:", err);
+        this.searchingNewProf = false;
+        this.newProfError =
+          "Error al consultar Datos Básicos. Intente nuevamente.";
+        this.cdr.detectChanges();
+      },
+    );
+  }
+
+  public confirmarAgregarProfesional(): void {
+    if (!this.canAddProfessional || !this.activeDoc || !this.newProfPreview) {
+      return;
+    }
+
+    const preview = this.newProfPreview;
+    const cleanCed = this.normalizeCedula(preview.cedula);
+
+    // Doble chequeo anti-duplicados
+    const alreadyInValid = this.validCases.some(
+      (c: any) =>
+        this.normalizeCedula(c?.cedula || c?.persona?.cedula || "") === cleanCed,
+    );
+    if (alreadyInValid) {
+      this.newProfError = `La cédula ${cleanCed} ya fue agregada.`;
+      return;
+    }
+
+    const nuevoRegistro: any = {
+      cedula: cleanCed,
+      nombres_apellidos: preview.nombres_apellidos,
+      nombres: preview.nombres_apellidos,
+      apellidos: "",
+      grado: preview.grado || "",
+      componente: preview.componente || "",
+      promocion: preview.promocion || "",
+      fecha_ingreso: preview.fecha_ingreso || "",
+      anio_promocion: preview.anio_promocion,
+      numero_carpeta: this.activeDoc.numero_carpeta || "",
+      asunto: this.activeDoc.asunto || "",
+      estadoSincronizacion: "sin alteraciones",
+      fijado: false,
+      agregadoManualmente: true,
+    };
+
+    if (!Array.isArray(this.activeDoc.documentos)) {
+      this.activeDoc.documentos = [];
+    }
+    this.activeDoc.documentos.push({ ...nuevoRegistro });
+
+    const newValidList = [...this.validCases, nuevoRegistro];
+
+    // Si es un documento de ascenso sin orden previo guardado, ubicar según su promoción;
+    // si ya tiene orden guardado, ubicar al final para que el usuario lo posicione libremente.
+    if (this.isAscensoDoc && !this.hasSavedMeritOrder && preview.anio_promocion) {
+      newValidList.sort((a: any, b: any) => {
+        const ya = this.getPromocionYear(a);
+        const yb = this.getPromocionYear(b);
+        const va = ya === null ? -Infinity : ya;
+        const vb = yb === null ? -Infinity : yb;
+        if (va !== vb) return vb > va ? 1 : -1;
+        return (a.orden ?? 9999) - (b.orden ?? 9999);
+      });
+    }
+
+    const finalPos = newValidList.indexOf(nuevoRegistro) + 1;
+
+    if (this.isAscensoDoc) {
+      this.applyMeritOrder(newValidList);
+    } else {
+      const eliminados = this.eliminadoCases;
+      this.activeDoc.mergedDocumentos = [...newValidList, ...eliminados];
+      const cedFmt = this.formatCedulaConPuntoFinal(cleanCed);
+      const gradoPrefix = nuevoRegistro.grado ? `${nuevoRegistro.grado} ` : "";
+      const newLine = `<p style="text-indent: 0; margin-left: 40px; margin-top: 0; margin-bottom: 6pt;">- ${gradoPrefix}<strong>${nuevoRegistro.nombres_apellidos}</strong>, C.I. N° <strong>${cedFmt}</strong></p>`;
+      this.syncFromCanvas();
+      this.activeDoc["_pageCasesHtml_0"] =
+        (this.activeDoc["_pageCasesHtml_0"] || "") + newLine;
+      this.hasUnsavedMeritOrder = true;
+      this.updateCanvasData();
+    }
+
+    this.recordMeritModification(
+      nuevoRegistro,
+      "Profesional agregado",
+      null,
+      finalPos > 0 ? finalPos : newValidList.length,
+    );
+
+    this.loadPhotosForCases();
+    this.newProfCedula = "";
+    this.newProfPreview = null;
+    this.newProfError = "";
+    this.showAddProfPanel = false;
+    this.cdr.detectChanges();
+
+    Swal.fire({
+      icon: "success",
+      title: "Profesional agregado",
+      text: `${nuevoRegistro.nombres_apellidos} fue agregado a la lista y al documento en la posición ${finalPos}. Recuerde guardar el documento para conservar los cambios.`,
+      timer: 2600,
+      showConfirmButton: false,
+    });
   }
 
   public async saveMeritOrder(): Promise<void> {
