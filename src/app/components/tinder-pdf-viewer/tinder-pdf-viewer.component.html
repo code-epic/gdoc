@@ -175,6 +175,10 @@
         <div class="tpv-meta-tabs">
           <button type="button" class="tpv-tab-btn" [class.active]="activeTab === 'explorador'" (click)="activeTab = 'explorador'">Explorador</button>
           <button type="button" class="tpv-tab-btn" [class.active]="activeTab === 'metadata'" (click)="activeTab = 'metadata'">Atributos</button>
+          <button type="button" class="tpv-tab-btn position-relative" [class.active]="activeTab === 'history'" (click)="activeTab = 'history'" title="Historial de Modificaciones">
+            <i class="fas fa-history mr-1"></i>Historial
+            <span *ngIf="historialModificaciones.length > 0" class="badge badge-warning position-absolute" style="top: 0; right: 0; font-size: 0.6rem; padding: 2px 4px; border-radius: 50%; color: #0f172a;">{{ historialModificaciones.length }}</span>
+          </button>
           <button type="button" class="tpv-tab-btn position-relative" [class.active]="activeTab === 'comments'" (click)="activeTab = 'comments'" title="Comentarios">
             <i class="fas fa-comments"></i>
             <span *ngIf="pendingCommentsCount > 0" class="badge badge-danger position-absolute" style="top: 0; right: 0; font-size: 0.6rem; padding: 2px 4px; border-radius: 50%;">{{ pendingCommentsCount }}</span>
@@ -199,6 +203,15 @@
                 <span>Orden de Mérito ({{ validCases.length }})</span>
               </div>
               <div class="tpv-merit-badges" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <button type="button"
+                        class="tpv-merit-unpin-all-btn"
+                        *ngIf="unknownPromocionCount > 0"
+                        [disabled]="syncingPromociones"
+                        (click)="syncMissingPromocionesFromDatosBasicos(true)"
+                        title="Sincronizar promociones faltantes desde Datos Básicos">
+                  <i class="fas fa-sync-alt" [class.fa-spin]="syncingPromociones"></i>
+                  <span>{{ syncingPromociones ? 'Sincronizando...' : 'Sincronizar Prom. (' + unknownPromocionCount + ')' }}</span>
+                </button>
                 <button type="button"
                         class="tpv-merit-unpin-all-btn"
                         *ngIf="pinnedCasesCount > 0"
@@ -530,6 +543,83 @@
               <textarea class="form-control text-observaciones" rows="3" placeholder="Añadir observación general..." [(ngModel)]="observations"></textarea>
             </div>
           </div>
+        </div>
+
+        <!-- ═══ Tab: Historial de Modificaciones (Agrupado por Perfil) ═══ -->
+        <div class="tpv-tab-content tpv-history-tab" *ngIf="activeTab === 'history'" style="display: flex; flex-direction: column; flex-grow: 1;">
+          <div class="tpv-history-header">
+            <h5 class="tpv-meta-title-sm" style="margin: 0;">Historial de Modificaciones</h5>
+            <button type="button"
+                    class="tpv-history-pdf-btn"
+                    *ngIf="historialPerfiles.length > 1"
+                    (click)="descargarHistorialModificacionesPdf()"
+                    title="Descargar historial completo de todos los perfiles en PDF">
+              <i class="fas fa-file-pdf mr-1"></i> Todo PDF
+            </button>
+          </div>
+
+          <div *ngIf="historialModificaciones.length === 0" style="padding: 24px 12px; text-align: center; color: #94a3b8; font-size: 0.84rem;">
+            <i class="fas fa-history mb-2" style="font-size: 1.4rem; opacity: 0.5; display: block;"></i>
+            No se han registrado modificaciones al orden de mérito en este documento.
+          </div>
+
+          <ng-container *ngIf="historialPerfiles.length > 0">
+            <!-- Sub-pestañas por Perfil -->
+            <div class="tpv-history-perfil-tabs">
+              <button type="button"
+                      class="tpv-history-perfil-tab"
+                      *ngFor="let p of historialPerfiles; trackBy: trackByHistoryPerfil"
+                      [class.active]="activeHistoryPerfil === p.perfil"
+                      (click)="selectHistoryPerfil(p.perfil)">
+                <span>{{ p.perfil }}</span>
+                <span class="tpv-history-perfil-badge">{{ p.count }}</span>
+              </button>
+            </div>
+
+            <!-- Barra del Perfil Seleccionado con Descarga PDF por Perfil -->
+            <div class="tpv-history-perfil-bar">
+              <div class="tpv-history-perfil-bar-title">
+                <i class="fas fa-user-tag mr-1"></i>
+                <span>{{ activeHistoryPerfil }}</span>
+              </div>
+              <button type="button"
+                      class="tpv-history-pdf-btn"
+                      [disabled]="filteredHistorialModificaciones.length === 0"
+                      (click)="descargarHistorialModificacionesPdf(activeHistoryPerfil)"
+                      [title]="'Descargar PDF de movimientos realizados por ' + activeHistoryPerfil">
+                <i class="fas fa-file-pdf mr-1"></i> Descargar PDF
+              </button>
+            </div>
+
+            <div class="tpv-history-list">
+              <div class="tpv-history-card" *ngFor="let mod of filteredHistorialModificaciones; trackBy: trackByHistoryMod">
+                <div class="tpv-history-card-top">
+                  <span class="tpv-history-perfil">{{ mod.perfil }}</span>
+                  <span class="tpv-history-date">{{ mod.fechaFormateada || (mod.fecha | date:'dd/MM/yyyy HH:mm') }}</span>
+                </div>
+                <div class="tpv-history-militar">{{ mod.militarNombre }}</div>
+                <div class="tpv-history-meta">
+                  <span>C.I: {{ mod.militarCedula }}</span>
+                  <span *ngIf="mod.promocion" style="color: #ffd166;"> · Prom. {{ mod.promocion }}</span>
+                </div>
+                <div class="tpv-history-action-row">
+                  <span class="tpv-history-action">{{ mod.accion }}</span>
+                  <span class="tpv-history-pos" *ngIf="mod.posicionAnterior != null && mod.posicionNueva != null">
+                    Pos. <strong>{{ mod.posicionAnterior }}</strong> → <strong>{{ mod.posicionNueva }}</strong>
+                  </span>
+                  <span class="tpv-history-pos" *ngIf="mod.posicionAnterior != null && mod.posicionNueva == null">
+                    Pos. <strong>{{ mod.posicionAnterior }}</strong> → <strong>NR</strong>
+                  </span>
+                  <span class="tpv-history-pos" *ngIf="mod.posicionAnterior == null && mod.posicionNueva != null">
+                    <strong>NR</strong> → Pos. <strong>{{ mod.posicionNueva }}</strong>
+                  </span>
+                </div>
+                <div class="tpv-history-user">
+                  <i class="fas fa-user-shield mr-1"></i>{{ mod.usuario }}
+                </div>
+              </div>
+            </div>
+          </ng-container>
         </div>
 
         <!-- ═══ Tab: Comentarios ═══ -->

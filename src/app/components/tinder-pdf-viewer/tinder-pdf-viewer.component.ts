@@ -30,6 +30,20 @@ export interface DocumentComment {
   date: string;
 }
 
+export interface MeritModificationRecord {
+  fecha: string;
+  fechaFormateada: string;
+  usuario: string;
+  cedulaUsuario: string;
+  perfil: string;
+  accion: string;
+  militarCedula: string;
+  militarNombre: string;
+  promocion: number | null;
+  posicionAnterior: number | null;
+  posicionNueva: number | null;
+}
+
 export interface TinderDocument {
   cedula?: string;
   nombres_apellidos?: string;
@@ -85,6 +99,32 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         event.key === "0")
     ) {
       event.preventDefault();
+    }
+  }
+
+  @HostListener("window:storage", ["$event"])
+  onWindowStorageSync(event: StorageEvent): void {
+    if (event.key !== "gdoc_datos_basicos_updated" || !event.newValue) return;
+    try {
+      const payload = JSON.parse(event.newValue);
+      if (payload?.cedula && payload?.promocion) {
+        this.applyPromocionUpdateByCedula(payload.cedula, payload.promocion);
+      }
+    } catch {}
+  }
+
+  @HostListener("window:gdoc-datos-basicos-updated", ["$event"])
+  onDatosBasicosCustomEvent(event: any): void {
+    const payload = event?.detail;
+    if (payload?.cedula && payload?.promocion) {
+      this.applyPromocionUpdateByCedula(payload.cedula, payload.promocion);
+    }
+  }
+
+  @HostListener("window:focus")
+  onWindowFocusSyncPromociones(): void {
+    if (this.isAscensoDoc && this.unknownPromocionCount > 0) {
+      this.syncMissingPromocionesFromDatosBasicos(false);
     }
   }
   /* ── Inputs ──────────────────────────────────────────── */
@@ -153,8 +193,17 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public dragCaseIndex: number | null = null;
   public dragOverCaseIndex: number | null = null;
   public isPromptingMeritChange = false;
+  private handledEnterInput: HTMLInputElement | null = null;
   public showAjustesPromocion = true;
   public caseSearchQuery = "";
+  public syncingPromociones = false;
+  private lastPromocionSyncAt = 0;
+
+  public get unknownPromocionCount(): number {
+    if (!this.isAscensoDoc) return 0;
+    return this.validCases.filter((c: any) => this.getPromocionYear(c) === null)
+      .length;
+  }
 
   public clearCaseSearch(): void {
     this.caseSearchQuery = "";
@@ -210,6 +259,77 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     const doc: any = this.activeDoc;
     return doc && Array.isArray(doc.ajustesPromocion) ? doc.ajustesPromocion : [];
   }
+
+  /** Historial completo de modificaciones al orden de mérito por perfil */
+  public get historialModificaciones(): MeritModificationRecord[] {
+    const doc: any = this.activeDoc;
+    return doc && Array.isArray(doc.historialModificaciones)
+      ? doc.historialModificaciones
+      : [];
+  }
+
+  public selectedHistoryPerfil = "";
+
+  public get historialPerfiles(): { perfil: string; count: number }[] {
+    const records = this.historialModificaciones;
+    if (records.length === 0) return [];
+    const counts = new Map<string, number>();
+    records.forEach((r) => {
+      const p = (r?.perfil || "Usuario").trim();
+      counts.set(p, (counts.get(p) || 0) + 1);
+    });
+    const priority = [
+      "Edición (Redactor)",
+      "Revisión (Resoluciones)",
+      "Revisión (Jefe)",
+      "Revisión (Dirección)",
+      "Secretaría",
+      "Aprobador y Firmante (MINISTRO)",
+    ];
+    return Array.from(counts.entries())
+      .map(([perfil, count]) => ({ perfil, count }))
+      .sort((a, b) => {
+        const ia = priority.indexOf(a.perfil);
+        const ib = priority.indexOf(b.perfil);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.perfil.localeCompare(b.perfil);
+      });
+  }
+
+  public get activeHistoryPerfil(): string {
+    const perfiles = this.historialPerfiles;
+    if (perfiles.length === 0) return "";
+    if (
+      this.selectedHistoryPerfil &&
+      perfiles.some((p) => p.perfil === this.selectedHistoryPerfil)
+    ) {
+      return this.selectedHistoryPerfil;
+    }
+    return perfiles[0].perfil;
+  }
+
+  public get filteredHistorialModificaciones(): MeritModificationRecord[] {
+    const activePerfil = this.activeHistoryPerfil;
+    if (!activePerfil) return [];
+    return this.historialModificaciones
+      .filter((r) => (r?.perfil || "Usuario").trim() === activePerfil)
+      .slice()
+      .reverse();
+  }
+
+  public selectHistoryPerfil(perfil: string): void {
+    this.selectedHistoryPerfil = perfil;
+  }
+
+  public trackByHistoryPerfil = (_idx: number, item: { perfil: string }): string =>
+    item.perfil;
+
+  public trackByHistoryMod = (
+    idx: number,
+    item: MeritModificationRecord,
+  ): string => `${item.fecha}_${item.militarCedula}_${idx}`;
 
   public get isAscensoDoc(): boolean {
     const asunto = (this.activeDoc?.asunto || this.activeDoc?.tipo || "")
@@ -311,6 +431,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   @ViewChild("resueltoCanvas") resueltoCanvas: any;
 
   public hasSavedState = false;
+  public hasSavedMeritOrder = false;
   public printModeActive = false;
   public pdfError = false;
   public pdfErrorMsg = "";
@@ -321,7 +442,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   public searchCarpeta = "";
   public uniqueCarpetas: string[] = [];
 
-  public activeTab: "explorador" | "metadata" | "comments" = "explorador";
+  public activeTab: "explorador" | "metadata" | "history" | "comments" =
+    "explorador";
 
   public showDetailsModal = false;
   public selectedCase: any = null;
@@ -1894,6 +2016,8 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       ediciones: this.activeDoc.ediciones,
       comentarios: this.activeDoc.comentarios || [],
       ajustes_promocion: (this.activeDoc as any).ajustesPromocion || [],
+      historial_modificaciones:
+        (this.activeDoc as any).historialModificaciones || [],
       orden_merito_guardado: this.isAscensoDoc,
     };
 
@@ -1920,6 +2044,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
         (res: any) => {
           console.log("Estado de resolución guardado con éxito", res);
           this.hasSavedState = true;
+          if (this.isAscensoDoc) {
+            this.hasSavedMeritOrder = true;
+          }
           this.hasUnsavedMeritOrder = false;
 
           // Re-analizar el documento por si hubo ediciones manuales en el texto
@@ -2695,6 +2822,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       }
 
       this.hasSavedState = false;
+      this.hasSavedMeritOrder = false;
       this.hasUnsavedMeritOrder = false;
       const idUser =
         this.jwtData?.userId || sessionStorage.getItem("id") || "Desconocido";
@@ -2757,6 +2885,13 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           if (Array.isArray(pgTemplate.task.ajustes_promocion)) {
             (doc as any).ajustesPromocion = pgTemplate.task.ajustes_promocion;
           }
+          if (Array.isArray(pgTemplate.task.historial_modificaciones)) {
+            (doc as any).historialModificaciones =
+              pgTemplate.task.historial_modificaciones;
+          }
+          if (pgTemplate.task.orden_merito_guardado === true) {
+            this.hasSavedMeritOrder = true;
+          }
           // Restaurar orden de mérito, fijados, no recomendados y nombres editados si fueron guardados
           if (
             this.isAscensoDoc &&
@@ -2788,6 +2923,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
             );
             if (savedMap.size > 0) {
               hasSavedMeritOrder = true;
+              this.hasSavedMeritOrder = true;
               doc.documentos.forEach((d: any) => {
                 const ced = this.normalizeCedula(
                   d.cedula || d.persona?.cedula || "",
@@ -2937,6 +3073,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     if (!doc) return;
 
     this.caseSearchQuery = "";
+    this.selectedHistoryPerfil = "";
     this.loadPhotosForCases();
 
     this.loadingPdf = true;
@@ -2951,6 +3088,11 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     // Iniciar análisis de documento
     this.analyzeDocument(doc);
+
+    // Sincronizar promociones faltantes ("Prom. Desconocida") desde Datos Básicos
+    if (this.isAscensoDoc) {
+      this.syncMissingPromocionesFromDatosBasicos(true);
+    }
 
     this.updateCanvasData();
     this.cdr.detectChanges();
@@ -3885,6 +4027,136 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   }
 
   /**
+   * Actualiza en memoria la promoción/fecha de ingreso de un profesional por cédula
+   * cuando se actualiza desde Datos Básicos (en la misma pestaña, otra pestaña o vía API).
+   */
+  private applyPromocionUpdateByCedula(
+    cedula: any,
+    promocionRaw: any,
+  ): boolean {
+    if (!this.activeDoc || !promocionRaw) return false;
+    const cleanCed = this.normalizeCedula(cedula);
+    if (!cleanCed) return false;
+
+    const match = String(promocionRaw).match(/(\d{4})/);
+    if (!match) return false;
+    const year = parseInt(match[1], 10);
+    if (isNaN(year) || year < 1950 || year > 2100) return false;
+
+    let updated = false;
+    const applyTo = (list?: any[]) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((item: any) => {
+        const itemCed = this.normalizeCedula(
+          item?.cedula || item?.persona?.cedula || "",
+        );
+        if (itemCed && itemCed === cleanCed) {
+          item.promocion = promocionRaw;
+          item.fecha_ingreso = promocionRaw;
+          item.anio_promocion = year;
+          if (item.persona) {
+            item.persona.promocion = promocionRaw;
+            item.persona.fecha_ingreso = promocionRaw;
+            item.persona.anio_promocion = year;
+          }
+          updated = true;
+        }
+      });
+    };
+
+    applyTo(this.activeDoc.documentos);
+    applyTo(this.activeDoc.mergedDocumentos);
+
+    if (updated) {
+      this.pruneResolvedPromocionOverrides(this.validCases);
+      this.cdr.detectChanges();
+    }
+    return updated;
+  }
+
+  /**
+   * Consulta Datos Básicos (MPPD_CDatosBasicos) para todos los profesionales
+   * del documento que aún figuran como "Prom. Desconocida" y sincroniza
+   * de inmediato el año de promoción en el listado.
+   */
+  public syncMissingPromocionesFromDatosBasicos(force: boolean = false): void {
+    if (!this.activeDoc || !this.isAscensoDoc || this.syncingPromociones) {
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - this.lastPromocionSyncAt < 5000) {
+      return;
+    }
+
+    const docRef = this.activeDoc;
+    const sourceList =
+      (Array.isArray(docRef.mergedDocumentos) && docRef.mergedDocumentos.length > 0
+        ? docRef.mergedDocumentos
+        : docRef.documentos) || [];
+
+    const missingCedulas = Array.from(
+      new Set<string>(
+        sourceList
+          .filter((c: any) => this.getPromocionYear(c) === null)
+          .map((c: any) =>
+            this.normalizeCedula(c?.cedula || c?.persona?.cedula || ""),
+          )
+          .filter((ced: string) => ced.length > 0),
+      ),
+    );
+
+    if (missingCedulas.length === 0) return;
+
+    this.lastPromocionSyncAt = now;
+    this.syncingPromociones = true;
+    this.cdr.detectChanges();
+
+    let pending = missingCedulas.length;
+    let anyUpdated = false;
+
+    const finishOne = () => {
+      pending--;
+      if (pending <= 0) {
+        this.syncingPromociones = false;
+        if (anyUpdated && this.activeDoc === docRef) {
+          this.pruneResolvedPromocionOverrides(this.validCases);
+          this.cdr.detectChanges();
+        } else {
+          this.cdr.detectChanges();
+        }
+      }
+    };
+
+    missingCedulas.forEach((ced) => {
+      const xAPI: IAPICore = {
+        funcion: environment.funcion.DATOS_BASICOS_CONSULTAR || "MPPD_CDatosBasicos",
+        parametros: ced,
+        valores: "",
+      };
+      this.apiService.Ejecutar(xAPI).subscribe(
+        (data: any) => {
+          if (this.activeDoc === docRef && data?.Cuerpo?.length > 0) {
+            const db = data.Cuerpo[0];
+            const rawPromo =
+              db.promocion ??
+              db.fecha_ingreso ??
+              db.f_ingreso ??
+              db.fecha_graduacion ??
+              db.anio_promocion;
+            if (rawPromo && this.applyPromocionUpdateByCedula(ced, rawPromo)) {
+              anyUpdated = true;
+            }
+          }
+          finishOne();
+        },
+        () => {
+          finishOne();
+        },
+      );
+    });
+  }
+
+  /**
    * Valida la regla de promoción SOLO para el militar movido, comparándolo
    * contra los registros que realmente "cruzó" en el movimiento.
    * Regla: un militar de promoción más baja (año menor) no debe quedar por
@@ -4151,6 +4423,63 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     return true;
   }
 
+  /**
+   * Verifica si el militar en `index` incumple actualmente la regla de promoción
+   * respecto a los demás militares de `list` (alguien de promoción menor arriba
+   * o alguien de promoción mayor abajo).
+   */
+  private hasPromocionConflictAtIndex(list: any[], index: number): boolean {
+    const y = this.getPromocionYear(list[index]);
+    if (y === null) return false;
+    for (let i = 0; i < index; i++) {
+      const yAbove = this.getPromocionYear(list[i]);
+      if (yAbove !== null && yAbove < y) return true;
+    }
+    for (let j = index + 1; j < list.length; j++) {
+      const yBelow = this.getPromocionYear(list[j]);
+      if (yBelow !== null && yBelow > y) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Elimina de inmediato del historial de ajustes de promoción aquellos registros
+   * cuya persona ya regresó a su posición original o a una posición que cumple
+   * la regla de promoción (o fue retirada de la lista activa).
+   */
+  private pruneResolvedPromocionOverrides(reorderedValid: any[]): void {
+    const doc: any = this.activeDoc;
+    if (
+      !doc ||
+      !Array.isArray(doc.ajustesPromocion) ||
+      doc.ajustesPromocion.length === 0
+    ) {
+      return;
+    }
+
+    const indexByCedula = new Map<string, number>();
+    reorderedValid.forEach((caso, idx) => {
+      const ced = this.normalizeCedula(
+        caso?.cedula || caso?.persona?.cedula || "",
+      );
+      if (ced) indexByCedula.set(ced, idx);
+    });
+
+    doc.ajustesPromocion = doc.ajustesPromocion.filter((aj: any) => {
+      const ced = this.normalizeCedula(aj?.cedula || "");
+      if (!ced || !indexByCedula.has(ced)) {
+        return false;
+      }
+      const currentIdx = indexByCedula.get(ced)!;
+      const returnedToOriginal =
+        aj?.desde != null && currentIdx + 1 === Number(aj.desde);
+      if (returnedToOriginal) {
+        return false;
+      }
+      return this.hasPromocionConflictAtIndex(reorderedValid, currentIdx);
+    });
+  }
+
   private showPromocionOrderWarning(reason: string): void {
     if (this.isAprobadorMode) {
       Swal.fire({
@@ -4227,15 +4556,30 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       return;
     }
     if (!reordered) return;
-    const check = this.validateMeritOrderByPromocion(reordered, list, list[fromIndex]);
+    const movedCaso = list[fromIndex];
+    const finalIndex = reordered.indexOf(movedCaso);
+    const check = this.validateMeritOrderByPromocion(reordered, list, movedCaso);
     if (!check.valid) {
       const ok = await this.confirmPromocionOverride(
         check.reason!,
-        list[fromIndex],
+        movedCaso,
         fromIndex,
-        reordered.indexOf(list[fromIndex]),
+        finalIndex,
       );
       if (!ok) return;
+      this.recordMeritModification(
+        movedCaso,
+        "Cambio de posición (Excepción promoción)",
+        fromIndex + 1,
+        finalIndex + 1,
+      );
+    } else {
+      this.recordMeritModification(
+        movedCaso,
+        "Cambio de posición",
+        fromIndex + 1,
+        finalIndex + 1,
+      );
     }
     this.applyMeritOrder(reordered);
   }
@@ -4259,15 +4603,30 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       toIndex,
     );
     if (!reordered) return;
-    const check = this.validateMeritOrderByPromocion(reordered, list, list[fromIndex]);
+    const movedCaso = list[fromIndex];
+    const finalIndex = reordered.indexOf(movedCaso);
+    const check = this.validateMeritOrderByPromocion(reordered, list, movedCaso);
     if (!check.valid) {
       const ok = await this.confirmPromocionOverride(
         check.reason!,
-        list[fromIndex],
+        movedCaso,
         fromIndex,
-        reordered.indexOf(list[fromIndex]),
+        finalIndex,
       );
       if (!ok) return;
+      this.recordMeritModification(
+        movedCaso,
+        "Cambio de posición (Excepción promoción)",
+        fromIndex + 1,
+        finalIndex + 1,
+      );
+    } else {
+      this.recordMeritModification(
+        movedCaso,
+        "Cambio de posición",
+        fromIndex + 1,
+        finalIndex + 1,
+      );
     }
     this.applyMeritOrder(reordered);
   }
@@ -4278,6 +4637,10 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
   ): Promise<void> {
     if (!this.canOrderMerit || this.isPromptingMeritChange) return;
     const input = event.target as HTMLInputElement;
+    if (event?.type === "change" && this.handledEnterInput === input) {
+      this.handledEnterInput = null;
+      return;
+    }
     const list = [...this.validCases];
     if (list[fromIndex]?.fijado) {
       input.value = String(fromIndex + 1);
@@ -4308,14 +4671,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       input.value = String(fromIndex + 1);
       return;
     }
-    const check = this.validateMeritOrderByPromocion(reordered, list, list[fromIndex]);
+    const movedCaso = list[fromIndex];
+    const check = this.validateMeritOrderByPromocion(reordered, list, movedCaso);
     if (!check.valid) {
       // Regla de promoción: alerta NO bloqueante, se pide confirmación y se registra
       this.isPromptingMeritChange = true;
       try {
         const ok = await this.confirmPromocionOverride(
           check.reason!,
-          list[fromIndex],
+          movedCaso,
           fromIndex,
           toIndex,
         );
@@ -4324,6 +4688,12 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
           return;
         }
         input.value = String(clamped);
+        this.recordMeritModification(
+          movedCaso,
+          "Cambio de posición (Excepción promoción)",
+          fromIndex + 1,
+          clamped,
+        );
         this.applyMeritOrder(reordered);
         this.cdr.detectChanges();
       } finally {
@@ -4332,41 +4702,15 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       return;
     }
 
-    const militar = list[fromIndex];
-    const militarNombre = (
-      militar?.nombres_apellidos ||
-      (militar?.nombres ? `${militar.nombres} ${militar.apellidos || ""}` : "") ||
-      militar?.nombre ||
-      "el militar"
-    )
-      .trim()
-      .toUpperCase();
-
-    this.isPromptingMeritChange = true;
-    try {
-      const confirm = await Swal.fire({
-        title: "¿Está seguro de realizar dicho cambio?",
-        html: `¿Desea cambiar el orden de mérito de <strong>${militarNombre}</strong> de la posición <strong>${fromIndex + 1}</strong> a la posición <strong>${clamped}</strong>?`,
-        icon: "question",
-        showCancelButton: true,
-        confirmButtonText: "Sí, cambiar",
-        cancelButtonText: "Cancelar",
-        confirmButtonColor: "#5eaaa8",
-        cancelButtonColor: "#e07a5f",
-        reverseButtons: true,
-      });
-
-      if (!confirm.isConfirmed) {
-        input.value = String(fromIndex + 1);
-        return;
-      }
-
-      input.value = String(clamped);
-      this.applyMeritOrder(reordered);
-      this.cdr.detectChanges();
-    } finally {
-      this.isPromptingMeritChange = false;
-    }
+    input.value = String(clamped);
+    this.recordMeritModification(
+      movedCaso,
+      "Cambio de posición",
+      fromIndex + 1,
+      clamped,
+    );
+    this.applyMeritOrder(reordered);
+    this.cdr.detectChanges();
   }
 
   public onCaseOrderInputEnter(fromIndex: number, event: any): void {
@@ -4379,10 +4723,259 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       }
     }
     const input = event?.target as HTMLInputElement;
+    this.handledEnterInput = input || null;
+    this.onCaseOrderInputChange(fromIndex, event);
     if (input && typeof input.blur === "function") {
       input.blur();
     }
-    this.onCaseOrderInputChange(fromIndex, event);
+    setTimeout(() => {
+      if (this.handledEnterInput === input) {
+        this.handledEnterInput = null;
+      }
+    }, 0);
+  }
+
+  public getPerfilDisplayLabel(): string {
+    if (this.isAprobadorMode || this.profile === "Aprobador") {
+      return "Aprobador y Firmante (MINISTRO)";
+    }
+    switch (this.profile) {
+      case "Edicion":
+      case "Redactor":
+        return "Edición (Redactor)";
+      case "Revision":
+        return "Revisión (Resoluciones)";
+      case "Jefe":
+        return "Revisión (Jefe)";
+      case "Direccion":
+        return "Revisión (Dirección)";
+      case "Secretaria":
+        return "Secretaría";
+      default:
+        return (
+          this.jwtData?.perfil ||
+          sessionStorage.getItem("perfil") ||
+          this.profile ||
+          "Usuario"
+        );
+    }
+  }
+
+  private recordMeritModification(
+    caso: any,
+    accion: string,
+    posicionAnterior: number | null,
+    posicionNueva: number | null,
+  ): void {
+    const doc: any = this.activeDoc;
+    if (!doc || !caso) return;
+    if (!Array.isArray(doc.historialModificaciones)) {
+      doc.historialModificaciones = [];
+    }
+    const now = new Date();
+    const record: MeritModificationRecord = {
+      fecha: now.toISOString(),
+      fechaFormateada: now.toLocaleString("es-VE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      usuario: (
+        this.jwtData?.userName ||
+        this.jwtData?.userLogin ||
+        "Usuario"
+      ).toString().toUpperCase(),
+      cedulaUsuario: (this.jwtData?.userCedula || "").toString(),
+      perfil: this.getPerfilDisplayLabel(),
+      accion,
+      militarCedula: (caso?.cedula || caso?.persona?.cedula || "").toString(),
+      militarNombre: this.getCasoDisplayName(caso) || "SIN NOMBRE",
+      promocion: this.getPromocionYear(caso),
+      posicionAnterior,
+      posicionNueva,
+    };
+    doc.historialModificaciones.push(record);
+  }
+
+  public descargarHistorialModificacionesPdf(perfilFilter?: string): void {
+    const allRecords = this.historialModificaciones;
+    const records = perfilFilter
+      ? allRecords.filter(
+          (r) => (r?.perfil || "Usuario").trim() === perfilFilter.trim(),
+        )
+      : allRecords;
+
+    if (!records || records.length === 0) {
+      Swal.fire({
+        icon: "info",
+        title: "Sin modificaciones",
+        text: "No hay modificaciones registradas en el historial para exportar.",
+        confirmButtonColor: "#5eaaa8",
+      });
+      return;
+    }
+
+    const pdf = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "letter",
+    });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const marginX = 12;
+    const tableW = pageW - marginX * 2;
+    const numeroCarpeta =
+      this.activeDoc?.numero_carpeta ||
+      this.activeDoc?.ncontrol ||
+      this.activeDoc?.numc ||
+      "S/N";
+    const numeroResol = this.activeDoc?.numc || this.activeDoc?.ncontrol || "S/N";
+    const asunto = (this.activeDoc?.asunto || "RESOLUCIÓN DE ASCENSO")
+      .toString()
+      .toUpperCase();
+    const emitido = new Date().toLocaleString("es-VE");
+
+    const drawHeader = (isFirstPage: boolean): number => {
+      let y = 12;
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(10);
+      pdf.setTextColor(23, 43, 77);
+      pdf.text(
+        "REPÚBLICA BOLIVARIANA DE VENEZUELA - MINISTERIO DEL PODER POPULAR PARA LA DEFENSA",
+        pageW / 2,
+        y,
+        { align: "center" },
+      );
+      y += 5.5;
+      pdf.setFontSize(12);
+      const tituloReporte = perfilFilter
+        ? `HISTORIAL DE MODIFICACIONES - PERFIL: ${perfilFilter.toUpperCase()}`
+        : "HISTORIAL DE MODIFICACIONES DEL ORDEN DE MÉRITO";
+      pdf.text(tituloReporte, pageW / 2, y, { align: "center" });
+      y += 6;
+
+      if (isFirstPage) {
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(60, 60, 60);
+        pdf.text(`Carpeta N°: ${numeroCarpeta}`, marginX, y);
+        pdf.text(`Resolución N°: ${numeroResol}`, marginX + 65, y);
+        pdf.text(`Emitido: ${emitido}`, pageW - marginX, y, { align: "right" });
+        y += 4.5;
+        if (perfilFilter) {
+          pdf.setFont("helvetica", "bold");
+          pdf.text(`Perfil: ${perfilFilter}`, marginX, y);
+          pdf.setFont("helvetica", "normal");
+          y += 4.5;
+        }
+        const asuntoLines = pdf.splitTextToSize(`Asunto: ${asunto}`, tableW);
+        pdf.text(asuntoLines, marginX, y);
+        y += asuntoLines.length * 4 + 2;
+      }
+
+      // Cabecera de tabla
+      const cols = [
+        { label: "#", w: 9 },
+        { label: "Fecha / Hora", w: 30 },
+        { label: "Perfil", w: 40 },
+        { label: "Usuario", w: 38 },
+        { label: "Acción", w: 38 },
+        { label: "Profesional", w: 58 },
+        { label: "C.I.", w: 22 },
+        { label: "Posición", w: 20 },
+      ];
+      pdf.setFillColor(23, 43, 77);
+      pdf.rect(marginX, y, tableW, 7.5, "F");
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(8);
+      pdf.setTextColor(255, 255, 255);
+      let x = marginX;
+      cols.forEach((col) => {
+        pdf.text(col.label, x + 2, y + 5);
+        x += col.w;
+      });
+      return y + 7.5;
+    };
+
+    const colWidths = [9, 30, 40, 38, 38, 58, 22, 20];
+    let y = drawHeader(true);
+
+    records.forEach((rec, idx) => {
+      const posLabel =
+        rec.posicionAnterior != null && rec.posicionNueva != null
+          ? `${rec.posicionAnterior} -> ${rec.posicionNueva}`
+          : rec.posicionAnterior != null
+            ? `${rec.posicionAnterior} -> NR`
+            : rec.posicionNueva != null
+              ? `NR -> ${rec.posicionNueva}`
+              : "-";
+
+      const values = [
+        String(idx + 1),
+        rec.fechaFormateada || rec.fecha,
+        rec.perfil || "-",
+        rec.usuario || "-",
+        rec.accion || "-",
+        rec.militarNombre || "-",
+        rec.militarCedula || "-",
+        posLabel,
+      ];
+
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(7.5);
+      const wrappedCols = values.map((val, cIdx) =>
+        pdf.splitTextToSize(String(val), colWidths[cIdx] - 3),
+      );
+      const maxLines = Math.max(...wrappedCols.map((lines) => lines.length));
+      const rowH = Math.max(6.5, maxLines * 3.8 + 2.5);
+
+      if (y + rowH > pageH - 14) {
+        pdf.addPage();
+        y = drawHeader(false);
+      }
+
+      if (idx % 2 === 1) {
+        pdf.setFillColor(244, 246, 250);
+        pdf.rect(marginX, y, tableW, rowH, "F");
+      }
+      pdf.setDrawColor(220, 226, 234);
+      pdf.rect(marginX, y, tableW, rowH, "S");
+
+      pdf.setTextColor(30, 41, 59);
+      let x = marginX;
+      wrappedCols.forEach((lines, cIdx) => {
+        pdf.text(lines, x + 1.5, y + 4.2);
+        x += colWidths[cIdx];
+      });
+      y += rowH;
+    });
+
+    const totalPages = (pdf.internal as any).getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      pdf.setPage(p);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      pdf.setTextColor(100, 116, 139);
+      pdf.text(
+        `Página ${p} de ${totalPages}  |  Total de modificaciones: ${records.length}`,
+        pageW / 2,
+        pageH - 7,
+        { align: "center" },
+      );
+    }
+
+    const safeCarpeta = String(numeroCarpeta).replace(/[^a-zA-Z0-9_-]/g, "_");
+    const safePerfil = perfilFilter
+      ? "_" +
+        perfilFilter
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-zA-Z0-9]+/g, "_")
+          .replace(/^_|_$/g, "")
+      : "";
+    pdf.save(`Historial_Modificaciones${safePerfil}_${safeCarpeta}.pdf`);
   }
 
   public async saveMeritOrder(): Promise<void> {
@@ -4460,6 +5053,12 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     }
 
     // 2. Re-ordenar y renumerar los casos válidos restantes (1..N) y reconstruir el documento
+    this.recordMeritModification(
+      caso,
+      "No Recomendado (NR)",
+      caso._ordenPrevio ?? index + 1,
+      null,
+    );
     const remainingValid = this.validCases;
     this.applyMeritOrder(remainingValid);
 
@@ -4549,6 +5148,14 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
 
     this.applyMeritOrder(validList);
 
+    const restoredPos = validList.indexOf(caso) + 1;
+    this.recordMeritModification(
+      caso,
+      "Restaurado",
+      null,
+      restoredPos > 0 ? restoredPos : caso.orden ?? null,
+    );
+
     this.hasUnsavedMeritOrder = true;
     this.updateCanvasData();
     this.cdr.detectChanges();
@@ -4572,6 +5179,9 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     reorderedValid.forEach((caso, idx) => {
       caso.orden = idx + 1;
     });
+
+    // 1b. Actualizar de inmediato Ajustes de Promoción (eliminar si volvió a su posición original o válida)
+    this.pruneResolvedPromocionOverrides(reorderedValid);
 
     // 2. Actualizar mergedDocumentos manteniendo eliminados al final
     const eliminados = this.eliminadoCases;

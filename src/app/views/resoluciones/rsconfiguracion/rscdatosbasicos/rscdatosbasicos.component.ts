@@ -451,6 +451,16 @@ export class RscdatosbasicosComponent implements OnInit {
           "Los datos han sido actualizados exitosamente ",
           `MPPD.DatosBasicos`
         );
+        try {
+          const syncPayload = {
+            cedula: String(this.DBasico.cedula || "").replace(/\D/g, "").trim(),
+            promocion: this.DBasico.promocion || "",
+            nombres: this.DBasico.nombres || "",
+            ts: Date.now(),
+          };
+          localStorage.setItem("gdoc_datos_basicos_updated", JSON.stringify(syncPayload));
+          window.dispatchEvent(new CustomEvent("gdoc-datos-basicos-updated", { detail: syncPayload }));
+        } catch {}
         this.ngxService.stopLoader('loader-basico');
         this.dbActivar = false;
         if (this.EDITOR != '') { this.controlActivo(cedula); }
@@ -516,6 +526,16 @@ export class RscdatosbasicosComponent implements OnInit {
           "Los datos han sido actualizados exitosamente ",
           `MPPD.DatosBasicos`
         );
+        try {
+          const syncPayload = {
+            cedula: String(this.DBasico.cedula || "").replace(/\D/g, "").trim(),
+            promocion: this.DBasico.promocion || "",
+            nombres: this.DBasico.nombres || "",
+            ts: Date.now(),
+          };
+          localStorage.setItem("gdoc_datos_basicos_updated", JSON.stringify(syncPayload));
+          window.dispatchEvent(new CustomEvent("gdoc-datos-basicos-updated", { detail: syncPayload }));
+        } catch {}
         this.ngxService.stopLoader('loader-basico');
 
 
