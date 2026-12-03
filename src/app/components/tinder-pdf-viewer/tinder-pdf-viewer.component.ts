@@ -3124,7 +3124,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.newProfCedula = "";
     this.newProfPreview = null;
     this.newProfError = "";
-    this.loadPhotosForCases();
+    this.loadPhotosForCases(true);
 
     this.loadingPdf = true;
     this.pdfError = false;
@@ -3829,23 +3829,100 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.saveDocumentState();
   }
 
-  private loadPhotosForCases() {
-    this.clearPhotosMap();
+  private loadPhotoForCedula(cedulaRaw: any, docRef?: any): void {
+    const cedula = (cedulaRaw || "").toString().replace(/\./g, "").trim();
+    if (
+      !cedula ||
+      this.loadingFotos[cedula] ||
+      Object.prototype.hasOwnProperty.call(this.fotosCasos, cedula)
+    ) {
+      return;
+    }
+
+    const expectedDoc = docRef || this.activeDoc;
+    this.loadingFotos[cedula] = true;
+    const payload = {
+      ruta: "img/temp/" + cedula + "/",
+      archivo: "foto.jpg",
+    };
+    this.apiService.postBlob("federate/sssifanb/dwscdn", payload).subscribe({
+      next: (data: Blob) => {
+        this.loadingFotos[cedula] = false;
+        if (expectedDoc && this.activeDoc !== expectedDoc) return;
+        if (data && data.size > 0) {
+          const rawUrl = URL.createObjectURL(data);
+          this.rawUrlsMap[cedula] = rawUrl;
+          this.fotosCasos[cedula] =
+            this.sanitizer.bypassSecurityTrustUrl(rawUrl);
+        } else {
+          this.fotosCasos[cedula] = "";
+        }
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.loadingFotos[cedula] = false;
+        if (expectedDoc && this.activeDoc !== expectedDoc) return;
+        this.fotosCasos[cedula] = "";
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  private loadPhotosForCases(reset: boolean = false) {
+    if (reset) {
+      this.clearPhotosMap();
+    }
 
     const doc = this.activeDoc;
     if (!doc) return;
 
     // Obtener lista de casos (agrupados o el documento único de fallback)
-    let list =
+    const list =
       doc.mergedDocumentos && doc.mergedDocumentos.length > 0
         ? doc.mergedDocumentos
         : doc.documentos && doc.documentos.length > 0
           ? doc.documentos
           : [doc];
 
-    list.forEach((caso: any) => {
-      const cedula = (caso.cedula || "").toString().replace(/\./g, "").trim();
-      if (!cedula) return;
+    const queue = Array.from(
+      new Set<string>(
+        list
+          .map((caso: any) =>
+            (caso?.cedula || caso?.persona?.cedula || "")
+              .toString()
+              .replace(/\./g, "")
+              .trim(),
+          )
+          .filter(
+            (ced: string) =>
+              ced.length > 0 &&
+              !this.loadingFotos[ced] &&
+              !Object.prototype.hasOwnProperty.call(this.fotosCasos, ced),
+          ),
+      ),
+    );
+
+    if (queue.length === 0) return;
+
+    // Cargar fotos en cola con concurrencia controlada (máx. 3 simultáneas)
+    // para no saturar las conexiones HTTP ni bloquear búsquedas en documentos grandes.
+    const MAX_CONCURRENT = 3;
+    let cursor = 0;
+
+    const runWorker = () => {
+      if (this.activeDoc !== doc || cursor >= queue.length) return;
+      if (this.searchingNewProf) {
+        setTimeout(runWorker, 250);
+        return;
+      }
+      const cedula = queue[cursor++];
+      if (
+        this.loadingFotos[cedula] ||
+        Object.prototype.hasOwnProperty.call(this.fotosCasos, cedula)
+      ) {
+        runWorker();
+        return;
+      }
 
       this.loadingFotos[cedula] = true;
       const payload = {
@@ -3855,6 +3932,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       this.apiService.postBlob("federate/sssifanb/dwscdn", payload).subscribe({
         next: (data: Blob) => {
           this.loadingFotos[cedula] = false;
+          if (this.activeDoc !== doc) return;
           if (data && data.size > 0) {
             const rawUrl = URL.createObjectURL(data);
             this.rawUrlsMap[cedula] = rawUrl;
@@ -3864,15 +3942,22 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
             this.fotosCasos[cedula] = "";
           }
           this.cdr.detectChanges();
+          runWorker();
         },
-        error: (error) => {
+        error: () => {
           this.loadingFotos[cedula] = false;
-          console.error("Error al cargar foto de cédula " + cedula, error);
+          if (this.activeDoc !== doc) return;
           this.fotosCasos[cedula] = "";
           this.cdr.detectChanges();
+          runWorker();
         },
       });
-    });
+    };
+
+    const workers = Math.min(MAX_CONCURRENT, queue.length);
+    for (let w = 0; w < workers; w++) {
+      runWorker();
+    }
   }
 
   public verFotoAmpliada(cedula: string) {
@@ -4161,25 +4246,37 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
     this.syncingPromociones = true;
     this.cdr.detectChanges();
 
-    let pending = missingCedulas.length;
+    // Consultar en cola controlada (máx. 2 simultáneas) y ceder prioridad si el usuario
+    // está buscando un profesional manualmente para evitar saturación y timeouts.
+    const MAX_CONCURRENT = 2;
+    let cursor = 0;
+    let activeWorkers = 0;
     let anyUpdated = false;
 
-    const finishOne = () => {
-      pending--;
-      if (pending <= 0) {
+    const finishWorker = () => {
+      activeWorkers--;
+      if (activeWorkers <= 0) {
         this.syncingPromociones = false;
         if (anyUpdated && this.activeDoc === docRef) {
           this.pruneResolvedPromocionOverrides(this.validCases);
-          this.cdr.detectChanges();
-        } else {
-          this.cdr.detectChanges();
         }
+        this.cdr.detectChanges();
       }
     };
 
-    missingCedulas.forEach((ced) => {
+    const runWorker = () => {
+      if (this.activeDoc !== docRef || cursor >= missingCedulas.length) {
+        finishWorker();
+        return;
+      }
+      if (this.searchingNewProf) {
+        setTimeout(runWorker, 300);
+        return;
+      }
+      const ced = missingCedulas[cursor++];
       const xAPI: IAPICore = {
-        funcion: environment.funcion.DATOS_BASICOS_CONSULTAR || "MPPD_CDatosBasicos",
+        funcion:
+          environment.funcion.DATOS_BASICOS_CONSULTAR || "MPPD_CDatosBasicos",
         parametros: ced,
         valores: "",
       };
@@ -4197,13 +4294,19 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
               anyUpdated = true;
             }
           }
-          finishOne();
+          runWorker();
         },
         () => {
-          finishOne();
+          runWorker();
         },
       );
-    });
+    };
+
+    const workers = Math.min(MAX_CONCURRENT, missingCedulas.length);
+    activeWorkers = workers;
+    for (let w = 0; w < workers; w++) {
+      runWorker();
+    }
   }
 
   /**
@@ -5177,12 +5280,16 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       agregadoManualmente: true,
     };
 
+    // Capturar la lista válida ANTES de insertar en activeDoc.documentos para evitar duplicados
+    // cuando mergedDocumentos aún no ha sido inicializado.
+    const currentValid = [...this.validCases];
+
     if (!Array.isArray(this.activeDoc.documentos)) {
       this.activeDoc.documentos = [];
     }
     this.activeDoc.documentos.push({ ...nuevoRegistro });
 
-    const newValidList = [...this.validCases, nuevoRegistro];
+    const newValidList = [...currentValid, nuevoRegistro];
 
     // Si es un documento de ascenso sin orden previo guardado, ubicar según su promoción;
     // si ya tiene orden guardado, ubicar al final para que el usuario lo posicione libremente.
@@ -5221,7 +5328,7 @@ export class TinderPdfViewerComponent implements OnChanges, OnDestroy {
       finalPos > 0 ? finalPos : newValidList.length,
     );
 
-    this.loadPhotosForCases();
+    this.loadPhotoForCedula(cleanCed, this.activeDoc);
     this.newProfCedula = "";
     this.newProfPreview = null;
     this.newProfError = "";
