@@ -74,8 +74,10 @@ import 'core-js/es/reflect';
 
 /***************************************************************************************************
  * Zone JS is required by default for Angular itself.
+ * Se carga mediante require('zone.js') para resolver el bundle ES5/UMD (zone.js >= 0.14.4)
+ * compatible con Angular 12 / Babel y sin parchear el evento deprecado `unload`.
  */
-import 'zone.js/dist/zone';  // Included with Angular CLI.
+require('zone.js');  // Included with Angular CLI.
 
 
 
