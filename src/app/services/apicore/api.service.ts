@@ -11,6 +11,7 @@ import { Observable } from "rxjs";
 import { environment } from "src/environments/environment";
 
 import { map, tap } from "rxjs/operators";
+import { Sha256Service } from "../util/sha256";
 
 export type ApiParams =
   | HttpParams
@@ -152,7 +153,10 @@ export class ApiService {
     }),
   };
 
-  constructor(private http: HttpClient) {}
+  constructor(
+    private http: HttpClient,
+    private sha256: Sha256Service,
+  ) {}
 
   // Ejecutar Api generales
   Ejecutar(xAPI: IAPICore): Observable<any> {
@@ -543,11 +547,23 @@ export class ApiService {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
+    const serializedBody =
+      body !== null && body !== undefined ? JSON.stringify(body) : undefined;
+
+    if (serializedBody !== undefined) {
+      const timestamp = new Date().getTime().toString();
+      const payload = serializedBody + timestamp;
+      const signature = await this.sha256.hmac(payload, environment.Hash);
+      headers["Web-API-key"] = environment.Hash;
+      headers["X-Signature"] = signature;
+      headers["X-Timestamp"] = timestamp;
+    }
+
     try {
       const response = await fetch(url, {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
+        body: serializedBody,
         signal,
       });
 
