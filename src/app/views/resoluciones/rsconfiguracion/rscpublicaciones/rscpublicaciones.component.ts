@@ -155,7 +155,7 @@ export class RscpublicacionesComponent implements OnInit {
 
     this.ngxService.startLoader("loader-x");
     this.xAPI.funcion = "_SYS_LUsuario";
-    this.xAPI.parametros = 'gdoc.mppd';
+    this.xAPI.parametros = 'sandra.mppd.gdoc';
     this.xAPI.valores = "";
     this.apiService.Ejecutar(this.xAPI).subscribe(
       (data) => {

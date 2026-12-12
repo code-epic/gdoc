@@ -4,8 +4,8 @@ export const environment = {
   ID: "sandra.mppd.gdoc",
   Url: "https://10.190.1.160",
   API: "/v1/api/",
-  Hash: "9fc8cfb7d73e0d7f9cc751993b54e193.sse",
-  buildDateTime: "Mon Dec 07 2026 05:58:56 GMT-0400 (Venezuela Time)",
+  Hash: "713b3a7e56e0a3d0f8c9fd16c14c09cf.sse",
+  buildDateTime: "Sat Dec 12 2026 10:52:11 GMT-0400 (Venezuela Time)",
   version: "Broglie 1.0.1-1b419f3",
   fecha: "2025-04-12 05:08:00",
   coleciones: {

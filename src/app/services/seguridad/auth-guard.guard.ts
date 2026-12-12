@@ -36,10 +36,17 @@ export class AuthGuardGuard implements CanActivate {
   ): boolean {
     try {
       const usuario = this.token.Usuario;
-      const IDAPP = usuario?.Aplicacion[0]?.id;
+
+      // Se valida contra TODAS las aplicaciones del token (no solo la posición 0):
+      // el orden del arreglo Aplicacion[] depende de la base y no debe decidir el acceso.
+      const objetivo = (environment.ID || "").trim().toLowerCase();
+      const apps: any[] = usuario?.Aplicacion || [];
+      const IDAPP = apps
+        .map((a) => (a?.id || "").trim().toLowerCase())
+        .find((id) => id === objetivo);
 
       // 1. Validación de Seguridad Básica
-      if (!usuario || IDAPP !== environment.ID) {
+      if (!usuario || !IDAPP) {
         this.router.navigate(["/error"]);
         return false;
       }

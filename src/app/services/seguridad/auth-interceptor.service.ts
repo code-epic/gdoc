@@ -35,24 +35,36 @@ export class AuthInterceptorService implements HttpInterceptor {
       return next.handle(cleanReq);
     }
 
-    if (!req.body || req.method === "GET") {
-      return this.procesarPeticion(req, next);
-    }
-
     const token: string = sessionStorage.getItem("token");
+
+    // Peticiones sin cuerpo (GET/HEAD o body vacío): el servidor igual exige el
+    // JWT en el header Authorization, de lo contrario ValidarToken responde
+    // 403 "El token no es valido" (tipo 5).
+    const sinCuerpo =
+      req.method === "GET" ||
+      req.method === "HEAD" ||
+      req.body === null ||
+      req.body === undefined;
+
+    if (sinCuerpo) {
+      const authReq = token
+        ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
+        : req;
+      return this.procesarPeticion(authReq, next);
+    }
 
     const timestamp = new Date().getTime().toString();
     const payload = JSON.stringify(req.body) + timestamp;
     return from(this.sha256.hmac(payload, this.SECRET_KEY)).pipe(
       switchMap((signature) => {
-        const secureReq = req.clone({
-          setHeaders: {
-            Authorization: `Bearer ${token}`,
-            "Web-API-key": this.SECRET_KEY,
-            "X-Signature": signature,
-            "X-Timestamp": timestamp,
-          },
-        });
+        const headers: { [key: string]: string } = {
+          "Web-API-key": this.SECRET_KEY,
+          "X-Signature": signature,
+          "X-Timestamp": timestamp,
+        };
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+
+        const secureReq = req.clone({ setHeaders: headers });
 
         return this.procesarPeticion(secureReq, next);
       }),
