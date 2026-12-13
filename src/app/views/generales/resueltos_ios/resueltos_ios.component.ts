@@ -412,10 +412,8 @@ export class ResueltosIosComponent implements OnInit, OnDestroy {
         return;
       }
 
-      // Fetch con auth → data URL
-      const token = sessionStorage.getItem("token") || "";
-      const headers: Record<string, string> = {};
-      if (token) headers["Authorization"] = "Bearer " + token;
+      // Fetch con cabeceras homologadas (Authorization, Web-API-key, X-Signature, X-Timestamp)
+      const headers = await this.apiService.buildSignedHeaders();
 
       const res = await fetch(url, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

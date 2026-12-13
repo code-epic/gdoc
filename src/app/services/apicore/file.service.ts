@@ -23,12 +23,18 @@ interface UploadProgressEvent {
 export class FileService {
 
 
-httpOptions = {
-    headers: new HttpHeaders({
+  get httpOptions() {
+    const token = sessionStorage.getItem('token');
+    const headers: { [key: string]: string } = {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + sessionStorage.getItem('token')
-    })
-  };
+    };
+    if (token) {
+      headers['Authorization'] = 'Bearer ' + token;
+    }
+    return {
+      headers: new HttpHeaders(headers),
+    };
+  }
 
   constructor(private http: HttpClient) {
 

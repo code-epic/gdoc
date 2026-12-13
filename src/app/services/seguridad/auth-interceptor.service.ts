@@ -5,12 +5,14 @@ import {
   HttpHandler,
   HttpEvent,
   HttpErrorResponse,
+  HttpResponse,
 } from "@angular/common/http";
 import { from, Observable, throwError } from "rxjs";
-import { catchError, switchMap } from "rxjs/operators";
+import { catchError, switchMap, tap } from "rxjs/operators";
 import Swal from "sweetalert2";
 import { LoginService } from "src/app/services/seguridad/login.service";
 import { Sha256Service } from "../util/sha256";
+import { ApiResponseEvaluatorService } from "../apicore/api-response-evaluator.service";
 import { environment } from "src/environments/environment";
 
 @Injectable({
@@ -22,6 +24,7 @@ export class AuthInterceptorService implements HttpInterceptor {
   constructor(
     private _login: LoginService,
     private sha256: Sha256Service,
+    private responseEvaluator: ApiResponseEvaluatorService,
   ) {}
 
   intercept(
@@ -36,25 +39,29 @@ export class AuthInterceptorService implements HttpInterceptor {
     }
 
     const token: string = sessionStorage.getItem("token");
+    const existingAuth = req.headers.get("Authorization");
+    const hasValidAuth =
+      !!existingAuth &&
+      existingAuth !== "Bearer null" &&
+      existingAuth !== "Bearer undefined" &&
+      existingAuth.trim() !== "Bearer";
 
-    // Peticiones sin cuerpo (GET/HEAD o body vacío): el servidor igual exige el
-    // JWT en el header Authorization, de lo contrario ValidarToken responde
-    // 403 "El token no es valido" (tipo 5).
+    // Serializar el cuerpo igual que ApiService.postStream ("" para GET/HEAD o sin cuerpo)
     const sinCuerpo =
       req.method === "GET" ||
       req.method === "HEAD" ||
       req.body === null ||
       req.body === undefined;
 
-    if (sinCuerpo) {
-      const authReq = token
-        ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
-        : req;
-      return this.procesarPeticion(authReq, next);
-    }
+    const serializedBody = sinCuerpo
+      ? ""
+      : typeof req.body === "string"
+        ? req.body
+        : JSON.stringify(req.body);
 
     const timestamp = new Date().getTime().toString();
-    const payload = JSON.stringify(req.body) + timestamp;
+    const payload = serializedBody + timestamp;
+
     return from(this.sha256.hmac(payload, this.SECRET_KEY)).pipe(
       switchMap((signature) => {
         const headers: { [key: string]: string } = {
@@ -62,7 +69,9 @@ export class AuthInterceptorService implements HttpInterceptor {
           "X-Signature": signature,
           "X-Timestamp": timestamp,
         };
-        if (token) headers["Authorization"] = `Bearer ${token}`;
+        if (!hasValidAuth && token) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
 
         const secureReq = req.clone({ setHeaders: headers });
 
@@ -76,8 +85,28 @@ export class AuthInterceptorService implements HttpInterceptor {
     request: HttpRequest<any>,
     next: HttpHandler,
   ): Observable<HttpEvent<any>> {
+    const reqFuncion =
+      request.body && typeof request.body === "object"
+        ? request.body.funcion
+        : undefined;
+
     return next.handle(request).pipe(
+      tap((event: HttpEvent<any>) => {
+        if (event instanceof HttpResponse && event.body) {
+          this.responseEvaluator.evaluarRespuesta(event.body, {
+            endpoint: request.url,
+            funcion: reqFuncion,
+            httpStatus: event.status,
+          });
+        }
+      }),
       catchError((err: HttpErrorResponse) => {
+        const evalResult = this.responseEvaluator.evaluarRespuesta(err.error, {
+          endpoint: request.url,
+          funcion: reqFuncion,
+          httpStatus: err.status,
+        });
+
         if (
           (request.url && request.url.includes("federation/")) ||
           request.url.includes("federate/")
@@ -94,7 +123,9 @@ export class AuthInterceptorService implements HttpInterceptor {
             // this.cerrar('Pago requerido');
             break;
           case 403:
-            if (!err.error?.msj) {
+            if (evalResult.caseType === "ACCESS_LEVEL") {
+              console.warn("Acceso denegado por nivel de dominio (ERR_ACCESS_LEVEL):", err.error);
+            } else if (!err.error?.msj) {
               this.cerrar("Acceso denegado");
             } else {
               console.error("Error 403:", err);

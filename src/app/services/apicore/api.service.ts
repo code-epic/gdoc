@@ -12,6 +12,7 @@ import { environment } from "src/environments/environment";
 
 import { map, tap } from "rxjs/operators";
 import { Sha256Service } from "../util/sha256";
+import { ApiResponseEvaluatorService } from "./api-response-evaluator.service";
 
 export type ApiParams =
   | HttpParams
@@ -73,12 +74,6 @@ export interface DocumentoAdjunto {
 export interface WTipoArchivo {
   ruta?: string;
   archivo?: string; // CodeEncrypt
-}
-
-export interface DocumentoAdjunto {
-  archivo?: string; // CodeEncrypt
-  usuario?: string;
-  documento?: string;
 }
 
 export interface ProcessID {
@@ -146,16 +141,23 @@ export class ApiService {
     { id: 2028, year: "2028" },
   ];
 
-  httpOptions = {
-    headers: new HttpHeaders({
+  get httpOptions() {
+    const token = sessionStorage.getItem("token");
+    const headers: { [key: string]: string } = {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + sessionStorage.getItem("token"),
-    }),
-  };
+    };
+    if (token) {
+      headers["Authorization"] = "Bearer " + token;
+    }
+    return {
+      headers: new HttpHeaders(headers),
+    };
+  }
 
   constructor(
     private http: HttpClient,
     private sha256: Sha256Service,
+    private responseEvaluator: ApiResponseEvaluatorService,
   ) {}
 
   // Ejecutar Api generales
@@ -407,8 +409,8 @@ export class ApiService {
   Validar_TOTP(codigo: string, tempAuthToken: string): Observable<any> {
     const options = {
       headers: new HttpHeaders({
+        "Content-Type": "application/json",
         Authorization: "Bearer " + tempAuthToken,
-        "X-Skip-Interceptor": "true", // <--- Nuestra señal secreta
       }),
     };
 
@@ -417,48 +419,38 @@ export class ApiService {
   }
 
   /**
-   * @param tipo png | base64
-   * @returns QR
+   * @param tempAuthToken Token temporal de sesión
+   * @returns Observable con respuesta de múltiples sesiones
    */
   MultipleSesion(tempAuthToken: string): Observable<any> {
     const options = {
       headers: new HttpHeaders({
+        "Content-Type": "application/json",
         Authorization: "Bearer " + tempAuthToken,
-        "X-Skip-Interceptor": "true",
       }),
     };
 
     var url = this.URL + "wusuario/multiplesesion";
     return this.http.post<any>(url, {}, options);
   }
+
   /**
-   * @param tipo png | base64
-   * @returns QR
+   * @param id Identificador de imagen QR
+   * @returns QR en base64
    */
   GetImageQR(id: string): Observable<any> {
-    var httpOptions = {
-      headers: new HttpHeaders({
-        Authorization: "Bearer " + this.httpOptions,
-      }),
-    };
     var url = this.URL + "imgslocalbase64/" + id;
     console.log(url);
-    return this.http.get(url, httpOptions);
+    return this.http.get(url, this.httpOptions);
   }
 
   /**
-   * @param tipo png | base64
+   * @param objeto Payload para generar QR
    * @returns QR
    */
   MakeQR(objeto): Observable<any> {
-    var httpOptions = {
-      headers: new HttpHeaders({
-        Authorization: "Bearer " + this.httpOptions,
-      }),
-    };
     var url = this.URL + "makeqr";
-
-    return this.http.post<any>(url, objeto, httpOptions);
+    return this.http.post<any>(url, objeto, this.httpOptions);
   }
 
   /**
@@ -520,6 +512,32 @@ export class ApiService {
   }
 
   /**
+   * Construye las cabeceras homologadas con firma HMAC-SHA256
+   * (Web-API-key, X-Signature, X-Timestamp y Authorization) para peticiones fetch().
+   */
+  public async buildSignedHeaders(
+    serializedBody?: string,
+    extraHeaders: Record<string, string> = {},
+    tokenOverride?: string,
+  ): Promise<Record<string, string>> {
+    const token = tokenOverride ?? sessionStorage.getItem("token");
+    const headers: Record<string, string> = { ...extraHeaders };
+
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const timestamp = new Date().getTime().toString();
+    const payload = (serializedBody ?? "") + timestamp;
+    const signature = await this.sha256.hmac(payload, environment.Hash);
+    headers["Web-API-key"] = environment.Hash;
+    headers["X-Signature"] = signature;
+    headers["X-Timestamp"] = timestamp;
+
+    return headers;
+  }
+
+  /**
    * Realiza una petición POST con consumo en streaming (NDJSON / SSE)
    * Procesa cada fila en tiempo real a medida que el servidor envía datos.
    *
@@ -537,27 +555,16 @@ export class ApiService {
     const url = this._resolveUrl(endpoint);
     console.info(`[ApiService] Iniciando stream hacia: ${url}`);
 
-    const token = sessionStorage.getItem("token");
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      Accept: "application/x-ndjson, text/event-stream, text/plain, */*",
-    };
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
     const serializedBody =
       body !== null && body !== undefined ? JSON.stringify(body) : undefined;
 
-    if (serializedBody !== undefined) {
-      const timestamp = new Date().getTime().toString();
-      const payload = serializedBody + timestamp;
-      const signature = await this.sha256.hmac(payload, environment.Hash);
-      headers["Web-API-key"] = environment.Hash;
-      headers["X-Signature"] = signature;
-      headers["X-Timestamp"] = timestamp;
-    }
+    const headers = await this.buildSignedHeaders(serializedBody, {
+      "Content-Type": "application/json",
+      Accept: "application/x-ndjson, text/event-stream, text/plain, */*",
+    });
+
+    const reqFuncion =
+      body && typeof body === "object" ? (body as any).funcion : undefined;
 
     try {
       const response = await fetch(url, {
@@ -574,6 +581,11 @@ export class ApiService {
         } catch (_) {
           errorBody = response.statusText;
         }
+        this.responseEvaluator.evaluarRespuesta(errorBody, {
+          endpoint: url,
+          funcion: reqFuncion,
+          httpStatus: response.status,
+        });
         throw new Error(
           `[ApiService] Error HTTP ${response.status}: ${errorBody || response.statusText}`,
         );
@@ -602,6 +614,11 @@ export class ApiService {
 
         try {
           const row = JSON.parse(line) as T;
+          this.responseEvaluator.evaluarRespuesta(row, {
+            endpoint: url,
+            funcion: reqFuncion,
+            httpStatus: response.status,
+          });
           rowCount++;
           onRow(row);
         } catch (parseError) {

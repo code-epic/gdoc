@@ -46,25 +46,34 @@
         </a>
       </li>
 
-      <li class="nav-item" ngbDropdown placement="bottom-right">
-        <a class="nav-link pr-0" role="button" ngbDropdownToggle>
+      <li class="nav-item nav-user-dropdown" ngbDropdown placement="bottom-right">
+        <a class="nav-link nav-user-trigger pr-0" role="button" tabindex="0" ngbDropdownToggle>
           <div class="media align-items-center">
-            <span class="avatar avatar-sm rounded-circle btn-pastel-icon">
-              <i class="fa fa-user-tie text-white" style="font-size: 1.2em;"></i>
+            <span class="avatar avatar-sm rounded-circle btn-pastel-icon nav-user-avatar">
+              <i class="fa fa-user-tie text-white" style="font-size: 1.05em;"></i>
             </span>
-            <div class="media-body ml-2 d-none d-lg-block">
-              <span class="mb-0 text-sm  font-weight-bold">{{ nombre }}</span>
+            <div class="media-body ml-2 d-none d-lg-block text-left">
+              <span class="mb-0 text-sm font-weight-bold text-white d-block" style="line-height: 1.2;">{{ nombre }}</span>
             </div>
+            <i class="fa fa-chevron-down text-white ml-2 d-none d-lg-inline-block nav-user-caret"></i>
           </div>
         </a>
-        <div class="dropdown-menu-arrow dropdown-menu-right" ngbDropdownMenu>
-          <a class="dropdown-item" routerLinkActive="active" (click)="ModalChangePassword(ChangePassword)">
-            <i class="ni ni-single-02"></i>
-            <span>Cambiar Contraseña</span>
+        <div class="dropdown-menu dropdown-menu-right nav-user-menu" ngbDropdownMenu>
+          <div class="nav-user-menu-header">
+            <div class="nav-user-menu-name">{{ nombre }}</div>
+            <div class="nav-user-menu-email" *ngIf="correo">{{ correo }}</div>
+          </div>
+          <div class="dropdown-divider my-1"></div>
+          <a class="dropdown-item nav-user-menu-item" role="button" tabindex="0"
+            (click)="ModalChangePassword(ChangePassword)">
+            <i class="ni ni-lock-circle-open"></i>
+            <span>Seguridad y Contraseña</span>
+            <span class="nav-2fa-dot ml-auto" [class.is-on]="isTotpActive"
+              [title]="isTotpActive ? '2FA Activo' : '2FA Inactivo'"></span>
           </a>
-
-          <div class="dropdown-divider"></div>
-          <a href="#" class="dropdown-item" (click)="cerrar()">
+          <div class="dropdown-divider my-1"></div>
+          <a class="dropdown-item nav-user-menu-item nav-user-menu-item--danger" role="button" tabindex="0"
+            (click)="cerrar()">
             <i class="ni ni-button-power"></i>
             <span>Cerrar Sesión</span>
           </a>
@@ -91,157 +100,453 @@
 
 
 <ng-template #ChangePassword let-modal>
-  <form [formGroup]="changePasswordForm" (ngSubmit)="ChangesPassword()">
-    <div class="modal-header bg-pastel-gradient">
-      <h3 class="modal-title text-white font-weight-bolder" id="myModalLabel160">
-        <i class="ni ni-key-25 mr-2"></i>Seguridad: Cambiar Clave
-      </h3>
-      <button type="button" class="close" (click)="modal.dismiss('Cross click')" aria-label="Close">
-        <span aria-hidden="true" class="text-white">&times;</span>
+  <div class="sec-modal-shell">
+    <!-- Cabecera Corporativa -->
+    <div class="modal-header sec-modal-header">
+      <div class="d-flex align-items-center">
+        <div class="sec-header-badge mr-3">
+          <i class="ni ni-lock-circle-open"></i>
+        </div>
+        <div>
+          <h4 class="modal-title mb-0 sec-modal-title" id="myModalLabel160">
+            Centro de Seguridad
+          </h4>
+          <small class="text-muted d-block">
+            {{ nombre }} <span *ngIf="correo">· {{ correo }}</span>
+          </small>
+        </div>
+      </div>
+      <button type="button" class="close sec-close-btn"
+        [disabled]="isVerifyingDisableTotp || isVerifyingConfirmTotp || isGeneratingTotp || isRollingBackTotp"
+        (click)="intentarCerrarModal(modal)" aria-label="Cerrar">
+        <span aria-hidden="true">&times;</span>
       </button>
     </div>
-    <div class="modal-body" tabindex="0" ngbAutofocus>
-      <div class="alert alert-info p-2 mb-3" role="alert" style="background-color: #f6f9fc; border-color: #e0eafc;">
-        <div class="d-flex align-items-center">
-          <i class="ni ni-support-16 mr-2 text-primary"></i>
-          <small class="text-dark">La contraseña debe tener 8-16 caracteres, mayúsculas, minúsculas, números y símbolos
-            (@$!%*?&).</small>
-        </div>
-      </div>
 
+    <!-- Navegación por Secciones (Clave | Autenticación 2FA) -->
+    <div class="sec-tabs-bar">
+      <button type="button" class="sec-tab-btn"
+        [class.is-active]="activeSecurityTab === 'password'"
+        (click)="selectSecurityTab('password')">
+        <i class="ni ni-key-25 mr-2"></i>
+        <span>Contraseña</span>
+      </button>
+      <button type="button" class="sec-tab-btn"
+        [class.is-active]="activeSecurityTab === 'totp'"
+        (click)="selectSecurityTab('totp')">
+        <i class="ni ni-mobile-button mr-2"></i>
+        <span>Autenticación 2FA (TOTP)</span>
+        <span class="sec-status-pill ml-2"
+          [class.is-on]="isTotpActive"
+          [class.is-pending]="isTotpPendingConfirm"
+          [class.is-off]="!isTotpActive && !isTotpPendingConfirm">
+          {{ isTotpActive ? 'Activo' : (isTotpPendingConfirm ? 'Pendiente' : 'Inactivo') }}
+        </span>
+      </button>
+    </div>
 
-      <div class="form-group">
-        <label class="form-label font-weight-bold text-muted">Contraseña Actual</label>
-        <div class="input-group input-group-merge custom-input-group">
-          <div class="input-group-prepend">
-            <span class="input-group-text"><i class="ni ni-lock-circle-open"></i></span>
-          </div>
-          <input [type]="showClave ? 'text' : 'password'" formControlName="clave" class="form-control"
-            placeholder="Ingrese su clave actual"
-            [class.is-invalid]="(changePasswordForm.get('clave').touched || changePasswordForm.get('clave').dirty) && changePasswordForm.get('clave').invalid" />
-          <div class="input-group-append">
-            <span class="input-group-text cursor-pointer" (click)="showClave = !showClave">
-              <i class="fa" [class]="showClave ? 'fa-eye-slash' : 'fa-eye'"></i>
-            </span>
-          </div>
-        </div>
-      </div>
+    <div class="modal-body sec-modal-body" ngbAutofocus>
+      <!-- ===============================================================
+           SECCIÓN 1: CAMBIO DE CONTRASEÑA
+           =============================================================== -->
+      <div *ngIf="activeSecurityTab === 'password'" class="sec-fade-panel">
+        <form [formGroup]="changePasswordForm" (ngSubmit)="ChangesPassword()">
+          <div class="row">
+            <!-- Columna Izquierda: Inputs de Clave -->
+            <div class="col-md-7 pr-md-3">
+              <div class="form-group mb-3">
+                <label class="sec-field-label" for="sec-clave-actual">Contraseña Actual</label>
+                <div class="input-group input-group-merge custom-input-group">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text"><i class="ni ni-lock-circle-open"></i></span>
+                  </div>
+                  <input id="sec-clave-actual" [type]="showClave ? 'text' : 'password'" formControlName="clave"
+                    autocomplete="current-password" class="form-control"
+                    placeholder="Ingrese su contraseña actual"
+                    [class.is-invalid]="(changePasswordForm.get('clave').touched || changePasswordForm.get('clave').dirty) && changePasswordForm.get('clave').invalid" />
+                  <div class="input-group-append">
+                    <span class="input-group-text cursor-pointer" (click)="showClave = !showClave">
+                      <i class="fa" [class]="showClave ? 'fa-eye-slash' : 'fa-eye'"></i>
+                    </span>
+                  </div>
+                </div>
+              </div>
 
-      <div class="form-group">
-        <label class="form-label font-weight-bold text-muted">Nueva Contraseña</label>
-        <div class="input-group input-group-merge custom-input-group">
-          <div class="input-group-prepend">
-            <span class="input-group-text"><i class="ni ni-key-25"></i></span>
-          </div>
+              <div class="form-group mb-3">
+                <label class="sec-field-label" for="sec-clave-nueva">Nueva Contraseña</label>
+                <div class="input-group input-group-merge custom-input-group">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text"><i class="ni ni-key-25"></i></span>
+                  </div>
+                  <input id="sec-clave-nueva" [type]="showNueva ? 'text' : 'password'" formControlName="nueva"
+                    autocomplete="new-password" class="form-control"
+                    placeholder="Ingrese su nueva contraseña"
+                    (input)="checkPasswordStrength(changePasswordForm.get('nueva').value)"
+                    [class.is-invalid]="(changePasswordForm.get('nueva').touched || changePasswordForm.get('nueva').dirty) && changePasswordForm.get('nueva').invalid" />
+                  <div class="input-group-append">
+                    <span class="input-group-text cursor-pointer" (click)="showNueva = !showNueva">
+                      <i class="fa" [class]="showNueva ? 'fa-eye-slash' : 'fa-eye'"></i>
+                    </span>
+                  </div>
+                </div>
 
-            <input [type]="showNueva ? 'text' : 'password'" 
-              formControlName="nueva" 
-              class="form-control"
-              placeholder="Ingrese su nueva clave"
-              (input)="checkPasswordStrength(changePasswordForm.get('nueva').value)"
-              [class.is-invalid]="(changePasswordForm.get('nueva').touched || changePasswordForm.get('nueva').dirty) && changePasswordForm.get('nueva').invalid" />
-         
-            <div class="input-group-append">
-            <span class="input-group-text cursor-pointer" (click)="showNueva = !showNueva">
-              <i class="fa" [class]="showNueva ? 'fa-eye-slash' : 'fa-eye'"></i>
-            </span>
-          </div>
-        </div>
+                <!-- Medidor de fortaleza -->
+                <div class="mt-2" *ngIf="changePasswordForm.get('nueva').value">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <small class="text-muted font-weight-bold">Nivel de seguridad</small>
+                    <small [class]="'font-weight-bold ' + (passwordStrengthColor ? passwordStrengthColor.replace('bg-', 'text-') : '')">
+                      {{ passwordStrengthLabel }}
+                    </small>
+                  </div>
+                  <div class="progress sec-strength-bar">
+                    <div role="progressbar" [class]="'progress-bar ' + passwordStrengthColor"
+                      [style.width.%]="passwordStrengthWidth" aria-valuemin="0" aria-valuemax="100"></div>
+                  </div>
+                </div>
+              </div>
 
-        <!-- Password Strength Indicator -->
-        <div class="mt-2" *ngIf="changePasswordForm.get('nueva').value">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <small class="text-muted font-weight-bold">Seguridad:</small>
-            <small class=""
-              [class]="'font-weight-bold ' + (passwordStrengthColor ? passwordStrengthColor.replace('bg-', 'text-') : '')">{{
-              passwordStrengthLabel }}</small>
-          </div>
-          <div class="progress" style="height: 6px;">
-            <div role="progressbar" [class]="'progress-bar ' + passwordStrengthColor" [style.width.%]="passwordStrengthWidth"
-              aria-valuemin="0" aria-valuemax="100"></div>
-          </div>
-        </div>
-      </div>
+              <div class="form-group mb-0">
+                <label class="sec-field-label" for="sec-clave-repite">Confirmar Nueva Contraseña</label>
+                <div class="input-group input-group-merge custom-input-group">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text"><i class="ni ni-check-bold"></i></span>
+                  </div>
+                  <input id="sec-clave-repite" [type]="showRepite ? 'text' : 'password'" formControlName="repite"
+                    autocomplete="new-password" class="form-control"
+                    placeholder="Repita la nueva contraseña"
+                    [class.is-invalid]="(changePasswordForm.get('repite').touched || changePasswordForm.get('repite').dirty) && changePasswordForm.hasError('notSame')" />
+                  <div class="input-group-append">
+                    <span class="input-group-text cursor-pointer" (click)="showRepite = !showRepite">
+                      <i class="fa" [class]="showRepite ? 'fa-eye-slash' : 'fa-eye'"></i>
+                    </span>
+                  </div>
+                </div>
+                <small class="text-danger font-weight-bold d-block mt-1"
+                  *ngIf="changePasswordForm.hasError('notSame') && changePasswordForm.get('repite').dirty">
+                  <i class="fa fa-exclamation-circle mr-1"></i>Las contraseñas no coinciden
+                </small>
+              </div>
+            </div>
 
-      <div class="form-group">
-        <label class="form-label font-weight-bold text-muted">Repetir Contraseña</label>
-        <div class="input-group input-group-merge custom-input-group">
-          <div class="input-group-prepend">
-            <span class="input-group-text"><i class="ni ni-key-25"></i></span>
-          </div>
-          <input [type]="showRepite ? 'text' : 'password'" formControlName="repite" class="form-control"
-            placeholder="Confirme su nueva clave"
-            [class.is-invalid]="(changePasswordForm.get('repite').touched || changePasswordForm.get('repite').dirty) && changePasswordForm.hasError('notSame')" />
-          <div class="input-group-append">
-            <span class="input-group-text cursor-pointer" (click)="showRepite = !showRepite">
-              <i class="fa" [class]="showRepite ? 'fa-eye-slash' : 'fa-eye'"></i>
-            </span>
-          </div>
-        </div>
-        <small class="text-danger font-weight-bold"
-          *ngIf="changePasswordForm.hasError('notSame') && changePasswordForm.get('repite').dirty">
-          <i class="ni ni-fat-remove mr-1"></i>Las contraseñas no coinciden
-        </small>
-      </div>
-
-
-      <!-- Sección TOTP -->
-      <hr class="my-2">
-      <div class="d-flex justify-content-between align-items-center">
-        <div class="d-flex align-items-center">
-          <i class="ni ni-mobile-button mr-2 text-dark"></i>
-          <h6 class="m-0 font-weight-bolder text-dark">Autenticación de Dos Factores (TOTP)</h6>
-        </div>
-        <div class="custom-control custom-switch">
-          <input type="checkbox" class="custom-control-input" id="totp-switch" (change)="toggleTotp($event)"
-            [checked]="isTotpActive" />
-          <label class="custom-control-label" for="totp-switch"></label>
-        </div>
-      </div>
-
-      <div *ngIf="showTotpSection" class="mt-2 animated-section">
-        <div class="alert alert-info p-2" role="alert" style="background-color: #f6f9fc; border-color: #e0eafc;">
-          <div class="d-flex align-items-center">
-            <i class="ni ni-support-16 mr-2 text-primary"></i>
-            <small class="text-dark">Escanee el código QR con una app como Google Authenticator o Authy.</small>
-          </div>
-        </div>
-
-        <div class="row align-items-center">
-          <div class="col-md-4 text-center">
-            <img *ngIf="totpQrCodeUrl" [src]="totpQrCodeUrl" alt="Código QR TOTP" class="img-fluid rounded"
-              style="border: 1px solid #dfe3e7;">
-            <div *ngIf="!totpQrCodeUrl" class="qr-placeholder">
-              <i class="fa fa-spinner fa-spin fa-2x text-muted"></i>
-              <small class="d-block mt-1 text-muted">Generando código...</small>
+            <!-- Columna Derecha: Checklist de Políticas Corporativas -->
+            <div class="col-md-5 mt-3 mt-md-0">
+              <div class="sec-policy-card h-100">
+                <div class="sec-policy-title">
+                  <i class="fa fa-shield-alt mr-2"></i>Política de Contraseña
+                </div>
+                <p class="sec-policy-desc">
+                  Cumpla los siguientes criterios para proteger su cuenta institucional:
+                </p>
+                <ul class="sec-policy-list">
+                  <li [class.is-valid]="pwdHasLength">
+                    <i class="fa" [ngClass]="pwdHasLength ? 'fa-check-circle' : 'fa-circle'"></i>
+                    <span>Entre 8 y 16 caracteres</span>
+                  </li>
+                  <li [class.is-valid]="pwdHasUpper">
+                    <i class="fa" [ngClass]="pwdHasUpper ? 'fa-check-circle' : 'fa-circle'"></i>
+                    <span>Al menos una letra mayúscula (A–Z)</span>
+                  </li>
+                  <li [class.is-valid]="pwdHasLower">
+                    <i class="fa" [ngClass]="pwdHasLower ? 'fa-check-circle' : 'fa-circle'"></i>
+                    <span>Al menos una letra minúscula (a–z)</span>
+                  </li>
+                  <li [class.is-valid]="pwdHasNumber">
+                    <i class="fa" [ngClass]="pwdHasNumber ? 'fa-check-circle' : 'fa-circle'"></i>
+                    <span>Al menos un número (0–9)</span>
+                  </li>
+                  <li [class.is-valid]="pwdHasSymbol">
+                    <i class="fa" [ngClass]="pwdHasSymbol ? 'fa-check-circle' : 'fa-circle'"></i>
+                    <span>Un símbolo especial (<code>@ $ ! % * ? &amp;</code>)</span>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
-          <div class="col-md-8">
-            <p class="small text-muted mb-1">Si no puede escanear, ingrese esta clave manualmente:</p>
-            <div class="input-group">
-              <input type="text" class="form-control form-control-sm" [value]="totpSecret" readonly
-                placeholder="Clave secreta...">
-              <div class="input-group-append">
-                <button class="btn btn-sm btn-outline-secondary" type="button" (click)="copyTotpSecret()"
-                  [disabled]="isTotpSecretCopied">
-                  <i class="fa" [class]="isTotpSecretCopied ? 'fa-check text-success' : 'fa-copy'"></i>
+        </form>
+      </div>
+
+      <!-- ===============================================================
+           SECCIÓN 2: AUTENTICACIÓN DE DOS FACTORES (2FA / TOTP)
+           =============================================================== -->
+      <div *ngIf="activeSecurityTab === 'totp'" class="sec-fade-panel">
+
+        <!-- ESTADO A: TOTP NO EXISTE (PRIMERA VEZ / CREAR 2FA) -->
+        <div *ngIf="!isTotpActive && !isTotpPendingConfirm && !isGeneratingTotp" class="sec-totp-empty-card">
+          <div class="sec-totp-empty-icon">
+            <i class="fa fa-shield-alt"></i>
+          </div>
+          <h5 class="sec-totp-empty-title">Proteja su cuenta con Autenticación 2FA</h5>
+          <p class="sec-totp-empty-text">
+            Al activar el segundo factor (TOTP), el sistema generará un código QR único para vincular
+            <b>Google Authenticator</b>, <b>Authy</b> o <b>Microsoft Authenticator</b> en su dispositivo móvil.
+          </p>
+          <button type="button" class="btn sec-btn-primary px-4 py-2" (click)="activarNuevoTotp()">
+            <i class="fa fa-qrcode mr-2"></i>Activar y Generar 2FA (TOTP)
+          </button>
+        </div>
+
+        <!-- ESTADO CARGANDO GENERACIÓN DE QR -->
+        <div *ngIf="isGeneratingTotp" class="sec-totp-empty-card">
+          <i class="fa fa-spinner fa-spin fa-2x mb-3" style="color: #5eaaa8;"></i>
+          <h6 class="font-weight-bold mb-1" style="color: #1e293b;">Generando clave criptográfica 2FA...</h6>
+          <p class="text-muted small mb-0">Espere un momento mientras se crea su código QR de vinculación.</p>
+        </div>
+
+        <!-- ESTADO B: TOTP RECIÉN GENERADO — PENDIENTE DE ESCANEO Y CONFIRMACIÓN (6 DÍGITOS) -->
+        <div *ngIf="isTotpPendingConfirm && !isGeneratingTotp" class="sec-fade-panel">
+          <!-- Aviso al intentar salir sin confirmar el nuevo QR -->
+          <div *ngIf="showExitTotpWarning" class="sec-exit-guard-banner mb-3">
+            <div class="d-flex align-items-start justify-content-between flex-wrap" style="gap: 10px;">
+              <div class="d-flex align-items-start">
+                <i class="fa fa-exclamation-circle mr-2 mt-1" style="color: #9e2a2b;"></i>
+                <div>
+                  <div class="font-weight-bold small" style="color: #7f1d1d;">
+                    Activación 2FA sin confirmar
+                  </div>
+                  <div class="small" style="color: #475569;">
+                    Ingrese los 6 dígitos generados tras escanear el QR para completar el registro, o elija omitir para eliminar el token creado.
+                  </div>
+                </div>
+              </div>
+              <div class="d-flex align-items-center" style="gap: 8px;">
+                <button type="button" class="btn btn-sm sec-btn-ghost"
+                  [disabled]="isRollingBackTotp"
+                  (click)="continuarConfirmacionTotp()">
+                  Ingresar código
+                </button>
+                <button type="button" class="btn btn-sm sec-btn-danger"
+                  [disabled]="isRollingBackTotp"
+                  (click)="omitirYDescartarTotpPendiente(modal)">
+                  <i class="fa mr-1" [ngClass]="isRollingBackTotp ? 'fa-spinner fa-spin' : 'fa-trash-alt'"></i>
+                  {{ isRollingBackTotp ? 'Eliminando...' : 'Omitir y borrar 2FA' }}
                 </button>
               </div>
             </div>
-            <small *ngIf="isTotpSecretCopied" class="text-success font-weight-bold mt-1 animated-section">¡Clave
-              copiada!</small>
+          </div>
+
+          <div class="sec-totp-qr-panel">
+            <div class="row align-items-center">
+              <div class="col-md-4 text-center mb-3 mb-md-0">
+                <div class="sec-step-tag mb-2">Paso 1 · Escanear QR</div>
+                <div class="sec-qr-frame mx-auto">
+                  <img *ngIf="totpQrCodeUrl" [src]="totpQrCodeUrl" alt="Código QR TOTP" class="img-fluid rounded">
+                  <div *ngIf="!totpQrCodeUrl" class="sec-qr-loading">
+                    <i class="fa fa-spinner fa-spin fa-lg text-muted"></i>
+                  </div>
+                </div>
+                <div class="input-group input-group-sm mt-2">
+                  <input type="text" class="form-control sec-secret-input" [value]="totpSecret" readonly
+                    aria-label="Clave secreta TOTP">
+                  <div class="input-group-append">
+                    <button class="btn sec-btn-ghost" type="button" (click)="copyTotpSecret()"
+                      [disabled]="isTotpSecretCopied" title="Copiar clave manual">
+                      <i class="fa" [class]="isTotpSecretCopied ? 'fa-check text-success' : 'fa-copy'"></i>
+                    </button>
+                  </div>
+                </div>
+                <small *ngIf="isTotpSecretCopied" class="text-success font-weight-bold d-block mt-1">
+                  ¡Clave copiada!
+                </small>
+              </div>
+
+              <div class="col-md-8 pl-md-4 sec-confirm-col">
+                <div class="sec-step-tag mb-2">Paso 2 · Confirmar vinculación</div>
+                <h6 class="font-weight-bold mb-1" style="color: #1e293b;">
+                  Ingrese el código de 6 dígitos de su aplicación
+                </h6>
+                <p class="small text-muted mb-3">
+                  Para garantizar que escaneó el QR correctamente y evitar bloqueos al iniciar sesión, valide el código actual en tiempo real.
+                </p>
+
+                <div class="sec-otp-grid" [class.shake]="isConfirmOtpInvalid" (paste)="onConfirmOtpPaste($event)">
+                  <input #sConf0 type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code"
+                    aria-label="Dígito 1" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (input)="onConfirmOtpInput($event, 0, sConf1)" (keydown)="onConfirmOtpKeydown($event, 0, null, sConf1)" />
+                  <input #sConf1 type="text" inputmode="numeric" maxlength="1"
+                    aria-label="Dígito 2" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (input)="onConfirmOtpInput($event, 1, sConf2)" (keydown)="onConfirmOtpKeydown($event, 1, sConf0, sConf2)" />
+                  <input #sConf2 type="text" inputmode="numeric" maxlength="1"
+                    aria-label="Dígito 3" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (input)="onConfirmOtpInput($event, 2, sConf3)" (keydown)="onConfirmOtpKeydown($event, 2, sConf1, sConf3)" />
+                  <span class="sec-otp-sep">–</span>
+                  <input #sConf3 type="text" inputmode="numeric" maxlength="1"
+                    aria-label="Dígito 4" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (input)="onConfirmOtpInput($event, 3, sConf4)" (keydown)="onConfirmOtpKeydown($event, 3, sConf2, sConf4)" />
+                  <input #sConf4 type="text" inputmode="numeric" maxlength="1"
+                    aria-label="Dígito 5" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (input)="onConfirmOtpInput($event, 4, sConf5)" (keydown)="onConfirmOtpKeydown($event, 4, sConf3, sConf5)" />
+                  <input #sConf5 type="text" inputmode="numeric" maxlength="1"
+                    aria-label="Dígito 6" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (input)="onConfirmOtpInput($event, 5, null)" (keydown)="onConfirmOtpKeydown($event, 5, sConf4, null)" />
+                </div>
+
+                <div class="text-center mt-2" *ngIf="confirmOtpErrorMsg">
+                  <small class="text-danger font-weight-bold">
+                    <i class="fa fa-exclamation-triangle mr-1"></i>{{ confirmOtpErrorMsg }}
+                  </small>
+                </div>
+
+                <div class="d-flex justify-content-center align-items-center mt-3" style="gap: 10px;">
+                  <button type="button" class="btn btn-sm sec-btn-primary px-4"
+                    [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (click)="confirmarActivacionTotp()">
+                    <i class="fa mr-2" [ngClass]="isVerifyingConfirmTotp ? 'fa-spinner fa-spin' : 'fa-check-circle'"></i>
+                    {{ isVerifyingConfirmTotp ? 'Confirmando...' : 'Confirmar y Activar 2FA' }}
+                  </button>
+                  <button type="button" class="btn btn-sm sec-btn-danger-outline px-3"
+                    [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    (click)="omitirYDescartarTotpPendiente()">
+                    <i class="fa mr-1" [ngClass]="isRollingBackTotp ? 'fa-spinner fa-spin' : 'fa-times'"></i>
+                    {{ isRollingBackTotp ? 'Cancelando...' : 'Omitir y borrar' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ESTADO C: TOTP EXISTE Y ESTÁ CONFIRMADO / ACTIVO -->
+        <div *ngIf="isTotpActive && !isTotpPendingConfirm && !isGeneratingTotp">
+          <!-- Tarjeta de Estado Activo -->
+          <div class="sec-totp-status-bar mb-3">
+            <div class="d-flex align-items-center">
+              <div class="sec-totp-active-icon mr-3">
+                <i class="fa fa-check"></i>
+              </div>
+              <div>
+                <div class="font-weight-bold" style="color: #1e293b; font-size: 0.95rem;">
+                  Autenticación de Dos Factores Activa
+                </div>
+                <small class="text-muted">
+                  Su cuenta solicita un código dinámico de 6 dígitos al iniciar sesión.
+                </small>
+              </div>
+            </div>
+            <div class="d-flex align-items-center mt-2 mt-sm-0">
+              <button type="button" class="btn btn-sm sec-btn-ghost mr-2"
+                (click)="showTotpQrPreview = !showTotpQrPreview"
+                *ngIf="!showDisableTotpVerify">
+                <i class="fa mr-1" [ngClass]="showTotpQrPreview ? 'fa-eye-slash' : 'fa-qrcode'"></i>
+                {{ showTotpQrPreview ? 'Ocultar QR' : 'Ver QR' }}
+              </button>
+              <button type="button" class="btn btn-sm sec-btn-danger-outline"
+                *ngIf="!showDisableTotpVerify"
+                (click)="iniciarDesactivarTotp()">
+                <i class="fa fa-trash-alt mr-1"></i>Desactivar 2FA
+              </button>
+            </div>
+          </div>
+
+          <!-- Vista del QR y Clave Manual (visible al pulsar "Ver QR") -->
+          <div *ngIf="showTotpQrPreview && !showDisableTotpVerify" class="sec-totp-qr-panel sec-fade-panel">
+            <div class="row align-items-center">
+              <div class="col-md-4 text-center mb-3 mb-md-0">
+                <div class="sec-qr-frame mx-auto">
+                  <img *ngIf="totpQrCodeUrl" [src]="totpQrCodeUrl" alt="Código QR TOTP" class="img-fluid rounded">
+                  <div *ngIf="!totpQrCodeUrl" class="sec-qr-loading">
+                    <i class="fa fa-spinner fa-spin fa-lg text-muted"></i>
+                    <small class="d-block mt-1 text-muted">Cargando QR...</small>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-8">
+                <h6 class="font-weight-bold mb-1" style="color: #1e293b;">Vinculación de Dispositivo</h6>
+                <p class="small text-muted mb-2">
+                  Escanee el código QR con su aplicación autenticadora o copie la clave secreta manualmente:
+                </p>
+                <div class="input-group">
+                  <input type="text" class="form-control form-control-sm sec-secret-input" [value]="totpSecret" readonly
+                    placeholder="Clave secreta...">
+                  <div class="input-group-append">
+                    <button class="btn btn-sm sec-btn-ghost" type="button" (click)="copyTotpSecret()"
+                      [disabled]="isTotpSecretCopied" title="Copiar clave secreta">
+                      <i class="fa" [class]="isTotpSecretCopied ? 'fa-check text-success' : 'fa-copy'"></i>
+                    </button>
+                  </div>
+                </div>
+                <small *ngIf="isTotpSecretCopied" class="text-success font-weight-bold d-block mt-1">
+                  <i class="fa fa-check-circle mr-1"></i>Clave secreta copiada al portapapeles
+                </small>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL DE VERIFICACIÓN DE 6 DÍGITOS ANTES DE ELIMINAR TOTP (_SYS_UUserTOTP) -->
+          <div *ngIf="showDisableTotpVerify" class="sec-totp-verify-panel sec-fade-panel">
+            <div class="d-flex align-items-start mb-3">
+              <div class="sec-verify-icon mr-3">
+                <i class="fa fa-lock"></i>
+              </div>
+              <div>
+                <h6 class="font-weight-bold mb-1" style="color: #7f1d1d;">
+                  Confirmar desactivación de 2FA (TOTP)
+                </h6>
+                <p class="small mb-0" style="color: #475569;">
+                  Por seguridad, ingrese el <b>código actual de 6 dígitos</b> de su aplicación autenticadora.
+                  Al validarlo correctamente se procederá a eliminar el 2FA de su cuenta.
+                </p>
+              </div>
+            </div>
+
+            <div class="sec-otp-grid" [class.shake]="isDisableOtpInvalid" (paste)="onSecOtpPaste($event)">
+              <input #sOtp0 type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code"
+                aria-label="Dígito 1" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                (input)="onSecOtpInput($event, 0, sOtp1)" (keydown)="onSecOtpKeydown($event, 0, null, sOtp1)" />
+              <input #sOtp1 type="text" inputmode="numeric" maxlength="1"
+                aria-label="Dígito 2" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                (input)="onSecOtpInput($event, 1, sOtp2)" (keydown)="onSecOtpKeydown($event, 1, sOtp0, sOtp2)" />
+              <input #sOtp2 type="text" inputmode="numeric" maxlength="1"
+                aria-label="Dígito 3" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                (input)="onSecOtpInput($event, 2, sOtp3)" (keydown)="onSecOtpKeydown($event, 2, sOtp1, sOtp3)" />
+              <span class="sec-otp-sep">–</span>
+              <input #sOtp3 type="text" inputmode="numeric" maxlength="1"
+                aria-label="Dígito 4" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                (input)="onSecOtpInput($event, 3, sOtp4)" (keydown)="onSecOtpKeydown($event, 3, sOtp2, sOtp4)" />
+              <input #sOtp4 type="text" inputmode="numeric" maxlength="1"
+                aria-label="Dígito 5" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                (input)="onSecOtpInput($event, 4, sOtp5)" (keydown)="onSecOtpKeydown($event, 4, sOtp3, sOtp5)" />
+              <input #sOtp5 type="text" inputmode="numeric" maxlength="1"
+                aria-label="Dígito 6" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                (input)="onSecOtpInput($event, 5, null)" (keydown)="onSecOtpKeydown($event, 5, sOtp4, null)" />
+            </div>
+
+            <div class="text-center mt-2" *ngIf="disableOtpErrorMsg">
+              <small class="text-danger font-weight-bold">
+                <i class="fa fa-exclamation-triangle mr-1"></i>{{ disableOtpErrorMsg }}
+              </small>
+            </div>
+
+            <div class="d-flex justify-content-center align-items-center mt-3" style="gap: 10px;">
+              <button type="button" class="btn btn-sm sec-btn-danger px-4"
+                [disabled]="isVerifyingDisableTotp"
+                (click)="verificarYEliminarTotp()">
+                <i class="fa mr-2" [ngClass]="isVerifyingDisableTotp ? 'fa-spinner fa-spin' : 'fa-check-circle'"></i>
+                {{ isVerifyingDisableTotp ? 'Validando y desactivando...' : 'Validar y Desactivar 2FA' }}
+              </button>
+              <button type="button" class="btn btn-sm sec-btn-ghost px-3"
+                [disabled]="isVerifyingDisableTotp"
+                (click)="cancelarDesactivarTotp()">
+                Cancelar
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-pastel-save" (click)="ChangesPassword()"
+
+    <!-- Pie Corporativo Limpio (solo línea superior elegante) -->
+    <div class="modal-footer sec-modal-footer">
+      <button type="button" class="btn sec-btn-primary px-4"
+        *ngIf="activeSecurityTab === 'password'"
+        (click)="ChangesPassword()"
         [disabled]="changePasswordForm.invalid || passwordStrengthWidth < 80">
-        <i class="fa fa-save mr-2"></i> Cambiar Clave
+        <i class="fa fa-save mr-2"></i>Actualizar Contraseña
       </button>
-      <button type="button" class="btn btn-outline-secondary" (click)="modal.close('Accept click')">
-        <i class="fa fa-times mr-2"></i> Cancelar
+      <button type="button" class="btn sec-btn-ghost px-4"
+        [disabled]="isVerifyingDisableTotp || isVerifyingConfirmTotp || isGeneratingTotp || isRollingBackTotp"
+        (click)="intentarCerrarModal(modal)">
+        Cerrar
       </button>
     </div>
-  </form>
+  </div>
 </ng-template>

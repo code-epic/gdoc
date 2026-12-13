@@ -862,3 +862,256 @@ textarea.input-custom {
     opacity: 0.45;
   }
 }
+
+/* ─── Contenedor Aislado de Toasts Críticos Persistentes (Bottom · Rojo Mate) ─── */
+.gdoc-critical-toast-container {
+  position: fixed !important;
+  top: auto !important;
+  bottom: 18px !important;
+  right: 18px !important;
+  z-index: 2147483647 !important;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  pointer-events: none;
+  padding: 2px;
+}
+
+.gdoc-critical-toast {
+  pointer-events: auto;
+  background-color: #9e2a2b;
+  border-radius: 10px;
+  border: 1px solid #7f1d1d;
+  box-shadow: 0 14px 32px rgba(69, 10, 10, 0.35), 0 4px 10px rgba(15, 23, 42, 0.18);
+  padding: 12px 14px 10px;
+  font-family: 'Open Sans', 'Roboto', sans-serif;
+  color: #ffffff;
+  animation: gdocCriticalSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.gdoc-critical-toast.is-closing {
+  opacity: 0;
+  transform: translateY(16px) scale(0.98);
+}
+
+.gdoc-critical-toast.is-pulsing {
+  animation: gdocCriticalPulse 0.4s ease;
+}
+
+.gdoc-critical-toast--access,
+.gdoc-critical-toast--fn-error {
+  background-color: #9e2a2b;
+  border-color: #7f1d1d;
+}
+
+.gdoc-ct-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gdoc-ct-header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gdoc-ct-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.22);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: gdocCtIconBeacon 2.4s ease-in-out infinite;
+}
+
+.gdoc-ct-icon svg {
+  animation: gdocCtIconWiggle 2.8s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.gdoc-ct-title-wrap {
+  min-width: 0;
+}
+
+.gdoc-ct-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.gdoc-ct-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  background-color: rgba(0, 0, 0, 0.25);
+  color: #fde8e8;
+}
+
+.gdoc-ct-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background-color: #ffffff;
+  color: #9e2a2b;
+}
+
+.gdoc-ct-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.gdoc-ct-close {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.16);
+  color: #fde8e8;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gdoc-ct-close:hover {
+  background-color: rgba(0, 0, 0, 0.32);
+  color: #ffffff;
+}
+
+.gdoc-ct-message {
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #fde8e8;
+  word-break: break-word;
+}
+
+.gdoc-ct-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gdoc-ct-chip {
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background-color: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fde8e8;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.gdoc-ct-chip strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.gdoc-ct-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.gdoc-ct-time {
+  font-size: 10.5px;
+  color: #fbd5d5;
+  margin-right: auto;
+}
+
+.gdoc-ct-copy {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background-color: rgba(0, 0, 0, 0.18);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gdoc-ct-copy:hover {
+  background-color: rgba(0, 0, 0, 0.32);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+@keyframes gdocCriticalSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gdocCriticalPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.018);
+  }
+}
+
+@keyframes gdocCtIconBeacon {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 255, 255, 0);
+  }
+}
+
+@keyframes gdocCtIconWiggle {
+  0%, 72%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  78% {
+    transform: rotate(-10deg) scale(1.08);
+  }
+  84% {
+    transform: rotate(10deg) scale(1.08);
+  }
+  90% {
+    transform: rotate(-6deg) scale(1.04);
+  }
+  95% {
+    transform: rotate(4deg) scale(1.02);
+  }
+}

@@ -68,12 +68,32 @@ export class NavbarComponent implements OnInit {
   public passwordStrengthColor: string = "";
   public passwordStrengthWidth: number = 0;
 
-  // Agrega estas propiedades a tu clase NavbarComponent
+  // Propiedades de Seguridad (Tabs y 2FA / TOTP)
+  public activeSecurityTab: "password" | "totp" = "password";
   public showTotpSection: boolean = false;
+  public showTotpQrPreview: boolean = false;
   public totpQrCodeUrl: string = "";
   public totpSecret: string = "";
   public isTotpSecretCopied: boolean = false;
   public isTotpActive: boolean = false;
+  public isGeneratingTotp: boolean = false;
+
+  // Flujo de confirmación en tiempo real al crear un nuevo TOTP (gtotp)
+  public isTotpPendingConfirm: boolean = false;
+  public confirmOtp: string[] = ["", "", "", "", "", ""];
+  public isConfirmOtpInvalid: boolean = false;
+  public isVerifyingConfirmTotp: boolean = false;
+  public confirmOtpErrorMsg: string = "";
+  public showExitTotpWarning: boolean = false;
+  public isRollingBackTotp: boolean = false;
+
+  // Flujo de verificación 6 dígitos antes de desactivar TOTP (_SYS_UUserTOTP)
+  public showDisableTotpVerify: boolean = false;
+  public disableOtp: string[] = ["", "", "", "", "", ""];
+  public isDisableOtpInvalid: boolean = false;
+  public isVerifyingDisableTotp: boolean = false;
+  public disableOtpErrorMsg: string = "";
+
   public booleanIsSidenav = false;
 
   public xAPI: IAPICore = {
@@ -229,16 +249,60 @@ export class NavbarComponent implements OnInit {
     this.passwordStrengthWidth = 0;
     this.passwordStrengthLabel = "Sin seguridad";
     this.passwordStrengthColor = "";
+    this.activeSecurityTab = "password";
+    this.cancelarDesactivarTotp();
+    this.resetConfirmOtpState();
+    this.showExitTotpWarning = false;
+    this.showTotpQrPreview = false;
+    this.showClave = false;
+    this.showNueva = false;
+    this.showRepite = false;
 
     this.Change.usuario = this.loginService.Usuario.usuario;
 
     this.modalService.open(modal, {
       centered: true,
-      size: "md",
+      size: "lg",
       backdrop: "static", // Cambiado a static para evitar cierres accidentales
       keyboard: false,
-      windowClass: "fondo-modal",
+      windowClass: "fondo-modal modal-security-corp",
     });
+  }
+
+  selectSecurityTab(tab: "password" | "totp") {
+    if (this.isTotpPendingConfirm && tab === "password") {
+      this.showExitTotpWarning = true;
+      this.utilservice.AlertMini(
+        "top-end",
+        "warning",
+        "Confirme el código de 6 dígitos del nuevo QR o descarte la activación antes de cambiar de sección.",
+        3500,
+      );
+      return;
+    }
+    this.activeSecurityTab = tab;
+    if (tab === "totp" && this.isTotpActive && !this.totpQrCodeUrl && this.totpSecret) {
+      this.activarSinEvento();
+    }
+  }
+
+  get pwdVal(): string {
+    return (this.changePasswordForm?.get("nueva")?.value || "") as string;
+  }
+  get pwdHasLength(): boolean {
+    return this.pwdVal.length >= 8 && this.pwdVal.length <= 16;
+  }
+  get pwdHasUpper(): boolean {
+    return /[A-Z]/.test(this.pwdVal);
+  }
+  get pwdHasLower(): boolean {
+    return /[a-z]/.test(this.pwdVal);
+  }
+  get pwdHasNumber(): boolean {
+    return /[0-9]/.test(this.pwdVal);
+  }
+  get pwdHasSymbol(): boolean {
+    return /[@$!%*?&]/.test(this.pwdVal);
   }
 
   async ChangesPassword() {
@@ -308,66 +372,538 @@ export class NavbarComponent implements OnInit {
   // ... (dentro de la clase NavbarComponent)
 
   /**
-   * Activa o desactiva la sección de configuración de TOTP.
-   * Si se activa, genera el código si no ha sido generado antes.
-   * @param event El evento del interruptor.
+   * Activa o solicita desactivación segura (con código de 6 dígitos) de 2FA/TOTP.
    */
   toggleTotp(event: any) {
-    // Forma segura de obtener el valor booleano
     const isChecked = event.target.checked;
-    this.showTotpSection = isChecked;
 
     if (isChecked) {
+      this.cancelarDesactivarTotp();
+      this.showTotpSection = true;
       this.generateTotp();
     } else {
-      this.limpiarTotp();
+      // Si el TOTP ya existe, revertir el switch visualmente y exigir código de 6 dígitos primero
+      event.target.checked = true;
+      this.iniciarDesactivarTotp();
     }
   }
 
   /**
+   * Inicia la creación de TOTP por primera vez (o cuando no existe).
+   */
+  activarNuevoTotp() {
+    if (this.isGeneratingTotp || this.isTotpActive) return;
+    this.cancelarDesactivarTotp();
+    this.showTotpSection = true;
+    this.generateTotp();
+  }
+
+  /**
+   * Abre el panel de confirmación con código de 6 dígitos antes de llamar a _SYS_UUserTOTP.
+   */
+  iniciarDesactivarTotp() {
+    this.showDisableTotpVerify = true;
+    this.isDisableOtpInvalid = false;
+    this.disableOtpErrorMsg = "";
+    this.disableOtp = ["", "", "", "", "", ""];
+
+    setTimeout(() => {
+      const inputs = this.document.querySelectorAll(
+        ".sec-otp-box",
+      ) as NodeListOf<HTMLInputElement>;
+      inputs.forEach((i) => (i.value = ""));
+      if (inputs.length > 0) {
+        inputs[0].focus();
+      }
+    }, 60);
+  }
+
+  cancelarDesactivarTotp() {
+    this.showDisableTotpVerify = false;
+    this.isDisableOtpInvalid = false;
+    this.isVerifyingDisableTotp = false;
+    this.disableOtpErrorMsg = "";
+    this.disableOtp = ["", "", "", "", "", ""];
+    const inputs = this.document.querySelectorAll(
+      ".sec-otp-box",
+    ) as NodeListOf<HTMLInputElement>;
+    inputs.forEach((i) => (i.value = ""));
+  }
+
+  onSecOtpPaste(event: ClipboardEvent) {
+    event.preventDefault();
+    const pastedData = event.clipboardData?.getData("text").trim();
+    if (pastedData && /^[0-9]{6}$/.test(pastedData)) {
+      const inputs = Array.from(
+        this.document.querySelectorAll(".sec-otp-box"),
+      ) as HTMLInputElement[];
+      const digits = pastedData.split("");
+      inputs.forEach((input, idx) => {
+        if (digits[idx]) {
+          input.value = digits[idx];
+        }
+      });
+      this.disableOtp = digits;
+      if (inputs.length > 0) {
+        inputs[inputs.length - 1].focus();
+        this.verificarYEliminarTotp();
+      }
+    }
+  }
+
+  onSecOtpInput(event: any, index: number, nextInput: HTMLInputElement | null) {
+    const input = event.target as HTMLInputElement;
+    const raw = (input.value || "").replace(/\D/g, "");
+    const value = raw.slice(-1);
+    input.value = value;
+
+    if (!value) {
+      this.disableOtp[index] = "";
+      return;
+    }
+
+    this.disableOtp[index] = value;
+    this.disableOtpErrorMsg = "";
+
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.select();
+    }
+
+    const code = this.obtenerCodigoSecOtp();
+    if (code.length === 6) {
+      this.verificarYEliminarTotp();
+    }
+  }
+
+  onSecOtpKeydown(
+    event: KeyboardEvent,
+    index: number,
+    prevInput: HTMLInputElement | null,
+    nextInput: HTMLInputElement | null = null,
+  ) {
+    const input = event.target as HTMLInputElement;
+    if (event.key === "Backspace") {
+      if (!input.value && prevInput) {
+        prevInput.focus();
+        prevInput.select();
+      } else {
+        this.disableOtp[index] = "";
+      }
+    } else if (event.key === "ArrowLeft" && prevInput) {
+      event.preventDefault();
+      prevInput.focus();
+      prevInput.select();
+    } else if (event.key === "ArrowRight" && nextInput) {
+      event.preventDefault();
+      nextInput.focus();
+      nextInput.select();
+    }
+  }
+
+  // =========================================================================
+  // CONFIRMACIÓN EN TIEMPO REAL DEL NUEVO TOTP (gtotp) Y REVERSIÓN SEGURA
+  // =========================================================================
+
+  private resetConfirmOtpState() {
+    this.confirmOtp = ["", "", "", "", "", ""];
+    this.isConfirmOtpInvalid = false;
+    this.isVerifyingConfirmTotp = false;
+    this.confirmOtpErrorMsg = "";
+    const inputs = this.document.querySelectorAll(
+      ".sec-confirm-otp-box",
+    ) as NodeListOf<HTMLInputElement>;
+    inputs.forEach((i) => (i.value = ""));
+  }
+
+  private enfocarConfirmOtp() {
+    setTimeout(() => {
+      const inputs = this.document.querySelectorAll(
+        ".sec-confirm-otp-box",
+      ) as NodeListOf<HTMLInputElement>;
+      if (inputs.length > 0) {
+        inputs[0].focus();
+      }
+    }, 60);
+  }
+
+  onConfirmOtpPaste(event: ClipboardEvent) {
+    event.preventDefault();
+    const pastedData = (event.clipboardData?.getData("text") || "")
+      .replace(/\D/g, "")
+      .trim();
+    if (pastedData.length === 6) {
+      const inputs = Array.from(
+        this.document.querySelectorAll(".sec-confirm-otp-box"),
+      ) as HTMLInputElement[];
+      const digits = pastedData.split("");
+      inputs.forEach((input, idx) => {
+        if (digits[idx]) input.value = digits[idx];
+      });
+      this.confirmOtp = digits;
+      this.confirmOtpErrorMsg = "";
+      if (inputs.length > 0) {
+        inputs[inputs.length - 1].focus();
+        this.confirmarActivacionTotp();
+      }
+    }
+  }
+
+  onConfirmOtpInput(
+    event: any,
+    index: number,
+    nextInput: HTMLInputElement | null,
+  ) {
+    const input = event.target as HTMLInputElement;
+    const raw = (input.value || "").replace(/\D/g, "");
+    const value = raw.slice(-1);
+    input.value = value;
+
+    if (!value) {
+      this.confirmOtp[index] = "";
+      return;
+    }
+
+    this.confirmOtp[index] = value;
+    this.confirmOtpErrorMsg = "";
+    this.showExitTotpWarning = false;
+
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.select();
+    }
+
+    const code = this.obtenerCodigoConfirmOtp();
+    if (code.length === 6) {
+      this.confirmarActivacionTotp();
+    }
+  }
+
+  onConfirmOtpKeydown(
+    event: KeyboardEvent,
+    index: number,
+    prevInput: HTMLInputElement | null,
+    nextInput: HTMLInputElement | null = null,
+  ) {
+    const input = event.target as HTMLInputElement;
+    if (event.key === "Backspace") {
+      if (!input.value && prevInput) {
+        prevInput.focus();
+        prevInput.select();
+      } else {
+        this.confirmOtp[index] = "";
+      }
+    } else if (event.key === "ArrowLeft" && prevInput) {
+      event.preventDefault();
+      prevInput.focus();
+      prevInput.select();
+    } else if (event.key === "ArrowRight" && nextInput) {
+      event.preventDefault();
+      nextInput.focus();
+      nextInput.select();
+    }
+  }
+
+  private obtenerCodigoConfirmOtp(): string {
+    const inputs = Array.from(
+      this.document.querySelectorAll(".sec-confirm-otp-box"),
+    ) as HTMLInputElement[];
+    return inputs.map((i) => i.value).join("");
+  }
+
+  private manejarErrorConfirmOtp(mensaje: string) {
+    this.isConfirmOtpInvalid = true;
+    this.confirmOtpErrorMsg = mensaje;
+    this.confirmOtp = ["", "", "", "", "", ""];
+
+    const inputs = this.document.querySelectorAll(
+      ".sec-confirm-otp-box",
+    ) as NodeListOf<HTMLInputElement>;
+    inputs.forEach((i) => (i.value = ""));
+
+    setTimeout(() => {
+      if (inputs.length > 0) inputs[0].focus();
+    }, 0);
+    setTimeout(() => {
+      this.isConfirmOtpInvalid = false;
+    }, 520);
+
+    this.utilservice.AlertMini("top-end", "error", mensaje, 3500);
+  }
+
+  /**
+   * Valida en tiempo real el código de 6 dígitos del nuevo QR generado por gtotp
+   * para confirmar que el usuario escaneó correctamente el código antes de salir.
+   */
+  confirmarActivacionTotp() {
+    const otpCode = this.obtenerCodigoConfirmOtp();
+    if (otpCode.length !== 6 || this.isVerifyingConfirmTotp) {
+      if (otpCode.length < 6) {
+        this.confirmOtpErrorMsg =
+          "Ingrese los 6 dígitos generados por su aplicación autenticadora.";
+      }
+      return;
+    }
+
+    const currentToken = sessionStorage.getItem("token") || "";
+    if (!currentToken) {
+      this.manejarErrorConfirmOtp("No se encontró una sesión activa válida.");
+      return;
+    }
+
+    this.isVerifyingConfirmTotp = true;
+    this.confirmOtpErrorMsg = "";
+
+    this.apiService.Validar_TOTP(otpCode, currentToken).subscribe(
+      (data) => {
+        this.isVerifyingConfirmTotp = false;
+        if (data && data.msj === "Ok") {
+          this.isTotpPendingConfirm = false;
+          this.showExitTotpWarning = false;
+          this.isTotpActive = true;
+          this.showTotpSection = true;
+          this.showTotpQrPreview = false;
+          this.resetConfirmOtpState();
+          this.utilservice.AlertMini(
+            "top-end",
+            "success",
+            "¡2FA confirmado y activado correctamente!",
+            3500,
+          );
+        } else {
+          this.manejarErrorConfirmOtp(
+            data?.msj || "Código incorrecto. Verifique el código en su app.",
+          );
+        }
+      },
+      (error) => {
+        this.isVerifyingConfirmTotp = false;
+        const msg =
+          error?.error?.msj ||
+          "Código incorrecto o expirado. Verifique e intente de nuevo.";
+        this.manejarErrorConfirmOtp(msg);
+      },
+    );
+  }
+
+  /**
+   * Intercepta el cierre o cancelación del modal. Si hay un TOTP recién generado
+   * pendiente de confirmación, exige confirmar los 6 dígitos u omitir (lo cual
+   * ejecuta _SYS_UUserTOTP en tiempo real para borrar el token creado).
+   */
+  intentarCerrarModal(modal: any) {
+    if (
+      this.isVerifyingDisableTotp ||
+      this.isVerifyingConfirmTotp ||
+      this.isGeneratingTotp ||
+      this.isRollingBackTotp
+    ) {
+      return;
+    }
+
+    if (this.isTotpPendingConfirm) {
+      this.activeSecurityTab = "totp";
+      this.showExitTotpWarning = true;
+      this.enfocarConfirmOtp();
+      return;
+    }
+
+    modal.dismiss("Close");
+  }
+
+  continuarConfirmacionTotp() {
+    this.showExitTotpWarning = false;
+    this.enfocarConfirmOtp();
+  }
+
+  /**
+   * Si el usuario omite o cancela sin confirmar el QR generado, invoca en tiempo
+   * real _SYS_UUserTOTP para eliminar el secreto TOTP creado en backend.
+   */
+  omitirYDescartarTotpPendiente(modal?: any) {
+    if (this.isRollingBackTotp) return;
+
+    if (!this.totpSecret) {
+      this.isTotpPendingConfirm = false;
+      this.showExitTotpWarning = false;
+      this.resetConfirmOtpState();
+      if (modal) modal.dismiss("Discard");
+      return;
+    }
+
+    this.isRollingBackTotp = true;
+    this.xAPI = {} as IAPICore;
+    this.xAPI.funcion = environment.funcion.ACTUALIZAR_TOTP;
+    this.xAPI.parametros = this.totpSecret;
+
+    this.apiService.Ejecutar(this.xAPI).subscribe(
+      () => {
+        this.isRollingBackTotp = false;
+        this.isTotpPendingConfirm = false;
+        this.showExitTotpWarning = false;
+        this.isTotpActive = false;
+        this.showTotpSection = false;
+        this.showTotpQrPreview = false;
+        this.totpQrCodeUrl = "";
+        this.totpSecret = "";
+        this.resetConfirmOtpState();
+        this.utilservice.AlertMini(
+          "top-end",
+          "info",
+          "Activación 2FA omitida. El código generado fue eliminado.",
+          3500,
+        );
+        if (modal) modal.dismiss("Discard");
+      },
+      (error) => {
+        this.isRollingBackTotp = false;
+        console.error("Error al revertir TOTP pendiente (_SYS_UUserTOTP):", error);
+        this.utilservice.AlertMini(
+          "top-end",
+          "error",
+          "No se pudo revertir el código TOTP pendiente. Intente nuevamente.",
+          4000,
+        );
+      },
+    );
+  }
+
+  private obtenerCodigoSecOtp(): string {
+    const inputs = Array.from(
+      this.document.querySelectorAll(".sec-otp-box"),
+    ) as HTMLInputElement[];
+    return inputs.map((i) => i.value).join("");
+  }
+
+  private manejarErrorSecOtp(mensaje: string) {
+    this.isDisableOtpInvalid = true;
+    this.disableOtpErrorMsg = mensaje;
+    this.disableOtp = ["", "", "", "", "", ""];
+
+    const inputs = this.document.querySelectorAll(
+      ".sec-otp-box",
+    ) as NodeListOf<HTMLInputElement>;
+    inputs.forEach((i) => (i.value = ""));
+
+    setTimeout(() => {
+      if (inputs.length > 0) inputs[0].focus();
+    }, 0);
+    setTimeout(() => {
+      this.isDisableOtpInvalid = false;
+    }, 520);
+
+    this.utilservice.AlertMini("top-end", "error", mensaje, 3500);
+  }
+
+  /**
+   * Valida primero el código TOTP de 6 dígitos (igual que en login) y solo si
+   * es válido ejecuta _SYS_UUserTOTP (limpiarTotp).
+   */
+  verificarYEliminarTotp() {
+    const otpCode = this.obtenerCodigoSecOtp();
+    if (otpCode.length !== 6 || this.isVerifyingDisableTotp) {
+      if (otpCode.length < 6) {
+        this.disableOtpErrorMsg = "Ingrese los 6 dígitos de su aplicación autenticadora.";
+      }
+      return;
+    }
+
+    const currentToken = sessionStorage.getItem("token") || "";
+    if (!currentToken) {
+      this.manejarErrorSecOtp("No se encontró una sesión activa válida.");
+      return;
+    }
+
+    this.isVerifyingDisableTotp = true;
+    this.disableOtpErrorMsg = "";
+
+    this.apiService.Validar_TOTP(otpCode, currentToken).subscribe(
+      (data) => {
+        if (data && data.msj === "Ok") {
+          this.limpiarTotp();
+        } else {
+          this.isVerifyingDisableTotp = false;
+          this.manejarErrorSecOtp(
+            data?.msj || "Código TOTP inválido. Verifique e intente nuevamente.",
+          );
+        }
+      },
+      (error) => {
+        this.isVerifyingDisableTotp = false;
+        const msg =
+          error?.error?.msj ||
+          "Código incorrecto o expirado. Inténtelo nuevamente.";
+        this.manejarErrorSecOtp(msg);
+      },
+    );
+  }
+
+  /**
    * Llama al backend para generar un nuevo secreto y código QR para TOTP.
+   * Queda en estado pendiente de confirmación hasta validar los 6 dígitos en tiempo real.
    */
   async generateTotp() {
-    // Muestra un spinner mientras se genera el código
+    this.isGeneratingTotp = true;
     this.totpQrCodeUrl = "";
     this.totpSecret = "";
-
-    // NOTA: La siguiente sección es un EJEMPLO. Debes reemplazarla con la llamada real a tu API.
-    // Asumo que tienes una función en tu API para esto.
+    this.showExitTotpWarning = false;
+    this.resetConfirmOtpState();
 
     this.apiService.GenerarQR_TOTP("base64").subscribe(
       (data) => {
-        // Asumiendo que tu API devuelve un objeto con 'qrCode' (sdata URL) y 'secret' (la clave)
+        this.isGeneratingTotp = false;
         this.totpQrCodeUrl = data.contenido;
         this.totpSecret = data.msj;
+        this.isTotpPendingConfirm = true;
+        this.isTotpActive = false;
+        this.showTotpSection = true;
+        this.showTotpQrPreview = true;
+        this.enfocarConfirmOtp();
       },
       (error) => {
+        this.isGeneratingTotp = false;
         console.error("Error al generar el código TOTP", error);
         this.utilservice.AlertMini(
           "top-end",
           "error",
-          "No se pudo generar el código.",
+          "No se pudo generar el código 2FA.",
           4000,
         );
-        this.showTotpSection = false; // Oculta la sección si hay un error
+        this.showTotpSection = false;
       },
     );
   }
 
   async limpiarTotp() {
-    this.showTotpSection = false;
     this.xAPI = {} as IAPICore;
     this.xAPI.funcion = environment.funcion.ACTUALIZAR_TOTP;
     this.xAPI.parametros = this.totpSecret;
 
     this.apiService.Ejecutar(this.xAPI).subscribe(
       (data) => {
-        console.log(data);
+        this.isVerifyingDisableTotp = false;
+        this.showTotpSection = false;
+        this.showTotpQrPreview = false;
+        this.isTotpActive = false;
         this.totpQrCodeUrl = "";
         this.totpSecret = "";
+        this.cancelarDesactivarTotp();
+        this.utilservice.AlertMini(
+          "top-end",
+          "success",
+          "Autenticación de Dos Factores (2FA) desactivada correctamente.",
+          3500,
+        );
       },
       (error) => {
-        console.log(error);
+        this.isVerifyingDisableTotp = false;
+        console.error("Error al actualizar TOTP (_SYS_UUserTOTP):", error);
+        this.utilservice.AlertMini(
+          "top-end",
+          "error",
+          "El código fue validado, pero ocurrió un error al desactivar el 2FA.",
+          4000,
+        );
       },
     );
   }
