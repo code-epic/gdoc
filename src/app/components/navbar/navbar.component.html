@@ -281,7 +281,7 @@
             <b>Google Authenticator</b>, <b>Authy</b> o <b>Microsoft Authenticator</b> en su dispositivo móvil.
           </p>
           <button type="button" class="btn sec-btn-primary px-4 py-2" (click)="activarNuevoTotp()">
-            <i class="fa fa-qrcode mr-2"></i>Activar y Generar 2FA (TOTP)
+            <i class="fa fa-qrcode mr-2"></i>Configurar 2FA
           </button>
         </div>
 
@@ -295,30 +295,30 @@
         <!-- ESTADO B: TOTP RECIÉN GENERADO — PENDIENTE DE ESCANEO Y CONFIRMACIÓN (6 DÍGITOS) -->
         <div *ngIf="isTotpPendingConfirm && !isGeneratingTotp" class="sec-fade-panel">
           <!-- Aviso al intentar salir sin confirmar el nuevo QR -->
-          <div *ngIf="showExitTotpWarning" class="sec-exit-guard-banner mb-3">
+          <div *ngIf="showExitTotpWarning" class="sec-exit-guard-banner mb-3" role="alert">
             <div class="d-flex align-items-start justify-content-between flex-wrap" style="gap: 10px;">
-              <div class="d-flex align-items-start">
+              <div class="d-flex align-items-start" style="flex: 1 1 280px;">
                 <i class="fa fa-exclamation-circle mr-2 mt-1" style="color: #9e2a2b;"></i>
                 <div>
-                  <div class="font-weight-bold small" style="color: #7f1d1d;">
-                    Activación 2FA sin confirmar
+                  <div class="font-weight-bold small mb-1" style="color: #7f1d1d;">
+                    Verificación 2FA pendiente
                   </div>
-                  <div class="small" style="color: #475569;">
-                    Ingrese los 6 dígitos generados tras escanear el QR para completar el registro, o elija omitir para eliminar el token creado.
+                  <div class="small" style="color: #475569; line-height: 1.45;">
+                    Aún no has verificado tu código 2FA. Si sales ahora sin confirmar los 6 dígitos, se cancelará la vinculación y se eliminará el token generado para evitar bloqueos en tu próximo inicio de sesión.
                   </div>
                 </div>
               </div>
-              <div class="d-flex align-items-center" style="gap: 8px;">
-                <button type="button" class="btn btn-sm sec-btn-ghost"
+              <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                <button type="button" class="btn btn-sm sec-btn-primary"
                   [disabled]="isRollingBackTotp"
                   (click)="continuarConfirmacionTotp()">
-                  Ingresar código
+                  Ingresar código de 6 dígitos
                 </button>
                 <button type="button" class="btn btn-sm sec-btn-danger"
                   [disabled]="isRollingBackTotp"
                   (click)="omitirYDescartarTotpPendiente(modal)">
                   <i class="fa mr-1" [ngClass]="isRollingBackTotp ? 'fa-spinner fa-spin' : 'fa-trash-alt'"></i>
-                  {{ isRollingBackTotp ? 'Eliminando...' : 'Omitir y borrar 2FA' }}
+                  {{ isRollingBackTotp ? 'Eliminando...' : 'Descartar y salir' }}
                 </button>
               </div>
             </div>
@@ -358,26 +358,36 @@
                   Para garantizar que escaneó el QR correctamente y evitar bloqueos al iniciar sesión, valide el código actual en tiempo real.
                 </p>
 
-                <div class="sec-otp-grid" [class.shake]="isConfirmOtpInvalid" (paste)="onConfirmOtpPaste($event)">
+                <div class="sec-otp-grid"
+                  [class.shake]="isConfirmOtpInvalid"
+                  [class.is-error]="isConfirmOtpInvalid"
+                  [class.is-success]="isConfirmOtpSuccess"
+                  (paste)="onConfirmOtpPaste($event)">
                   <input #sConf0 type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code"
-                    aria-label="Dígito 1" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    aria-label="Dígito 1" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp || isConfirmOtpSuccess"
                     (input)="onConfirmOtpInput($event, 0, sConf1)" (keydown)="onConfirmOtpKeydown($event, 0, null, sConf1)" />
                   <input #sConf1 type="text" inputmode="numeric" maxlength="1"
-                    aria-label="Dígito 2" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    aria-label="Dígito 2" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp || isConfirmOtpSuccess"
                     (input)="onConfirmOtpInput($event, 1, sConf2)" (keydown)="onConfirmOtpKeydown($event, 1, sConf0, sConf2)" />
                   <input #sConf2 type="text" inputmode="numeric" maxlength="1"
-                    aria-label="Dígito 3" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    aria-label="Dígito 3" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp || isConfirmOtpSuccess"
                     (input)="onConfirmOtpInput($event, 2, sConf3)" (keydown)="onConfirmOtpKeydown($event, 2, sConf1, sConf3)" />
                   <span class="sec-otp-sep">–</span>
                   <input #sConf3 type="text" inputmode="numeric" maxlength="1"
-                    aria-label="Dígito 4" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    aria-label="Dígito 4" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp || isConfirmOtpSuccess"
                     (input)="onConfirmOtpInput($event, 3, sConf4)" (keydown)="onConfirmOtpKeydown($event, 3, sConf2, sConf4)" />
                   <input #sConf4 type="text" inputmode="numeric" maxlength="1"
-                    aria-label="Dígito 5" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    aria-label="Dígito 5" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp || isConfirmOtpSuccess"
                     (input)="onConfirmOtpInput($event, 4, sConf5)" (keydown)="onConfirmOtpKeydown($event, 4, sConf3, sConf5)" />
                   <input #sConf5 type="text" inputmode="numeric" maxlength="1"
-                    aria-label="Dígito 6" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp"
+                    aria-label="Dígito 6" class="sec-otp-box sec-confirm-otp-box" [disabled]="isVerifyingConfirmTotp || isRollingBackTotp || isConfirmOtpSuccess"
                     (input)="onConfirmOtpInput($event, 5, null)" (keydown)="onConfirmOtpKeydown($event, 5, sConf4, null)" />
+                </div>
+
+                <div class="text-center mt-2" *ngIf="isConfirmOtpSuccess">
+                  <span class="sec-otp-success-pill">
+                    <i class="fa fa-check-circle mr-1"></i>Código verificado correctamente
+                  </span>
                 </div>
 
                 <div class="text-center mt-2" *ngIf="confirmOtpErrorMsg">
@@ -415,7 +425,7 @@
               </div>
               <div>
                 <div class="font-weight-bold" style="color: #1e293b; font-size: 0.95rem;">
-                  Autenticación de Dos Factores Activa
+                  2FA Activo y Protegido
                 </div>
                 <small class="text-muted">
                   Su cuenta solicita un código dinámico de 6 dígitos al iniciar sesión.
@@ -488,26 +498,36 @@
               </div>
             </div>
 
-            <div class="sec-otp-grid" [class.shake]="isDisableOtpInvalid" (paste)="onSecOtpPaste($event)">
+            <div class="sec-otp-grid"
+              [class.shake]="isDisableOtpInvalid"
+              [class.is-error]="isDisableOtpInvalid"
+              [class.is-success]="isDisableOtpSuccess"
+              (paste)="onSecOtpPaste($event)">
               <input #sOtp0 type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code"
-                aria-label="Dígito 1" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                aria-label="Dígito 1" class="sec-otp-box" [disabled]="isVerifyingDisableTotp || isDisableOtpSuccess"
                 (input)="onSecOtpInput($event, 0, sOtp1)" (keydown)="onSecOtpKeydown($event, 0, null, sOtp1)" />
               <input #sOtp1 type="text" inputmode="numeric" maxlength="1"
-                aria-label="Dígito 2" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                aria-label="Dígito 2" class="sec-otp-box" [disabled]="isVerifyingDisableTotp || isDisableOtpSuccess"
                 (input)="onSecOtpInput($event, 1, sOtp2)" (keydown)="onSecOtpKeydown($event, 1, sOtp0, sOtp2)" />
               <input #sOtp2 type="text" inputmode="numeric" maxlength="1"
-                aria-label="Dígito 3" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                aria-label="Dígito 3" class="sec-otp-box" [disabled]="isVerifyingDisableTotp || isDisableOtpSuccess"
                 (input)="onSecOtpInput($event, 2, sOtp3)" (keydown)="onSecOtpKeydown($event, 2, sOtp1, sOtp3)" />
               <span class="sec-otp-sep">–</span>
               <input #sOtp3 type="text" inputmode="numeric" maxlength="1"
-                aria-label="Dígito 4" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                aria-label="Dígito 4" class="sec-otp-box" [disabled]="isVerifyingDisableTotp || isDisableOtpSuccess"
                 (input)="onSecOtpInput($event, 3, sOtp4)" (keydown)="onSecOtpKeydown($event, 3, sOtp2, sOtp4)" />
               <input #sOtp4 type="text" inputmode="numeric" maxlength="1"
-                aria-label="Dígito 5" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                aria-label="Dígito 5" class="sec-otp-box" [disabled]="isVerifyingDisableTotp || isDisableOtpSuccess"
                 (input)="onSecOtpInput($event, 4, sOtp5)" (keydown)="onSecOtpKeydown($event, 4, sOtp3, sOtp5)" />
               <input #sOtp5 type="text" inputmode="numeric" maxlength="1"
-                aria-label="Dígito 6" class="sec-otp-box" [disabled]="isVerifyingDisableTotp"
+                aria-label="Dígito 6" class="sec-otp-box" [disabled]="isVerifyingDisableTotp || isDisableOtpSuccess"
                 (input)="onSecOtpInput($event, 5, null)" (keydown)="onSecOtpKeydown($event, 5, sOtp4, null)" />
+            </div>
+
+            <div class="text-center mt-2" *ngIf="isDisableOtpSuccess">
+              <span class="sec-otp-success-pill">
+                <i class="fa fa-check-circle mr-1"></i>Código verificado · Desactivando 2FA...
+              </span>
             </div>
 
             <div class="text-center mt-2" *ngIf="disableOtpErrorMsg">

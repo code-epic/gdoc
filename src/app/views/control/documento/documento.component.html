@@ -919,7 +919,7 @@
                         <div class="mppd-radar-ring ring-2"></div>
                         <div class="mppd-radar-scanner"></div>
                         <img src="./assets/img/brand/mppd.png" alt="Logo MPPD" class="mppd-logo-center"
-                            onerror="this.src='./assets/img/brand/escudo.png'">
+                            (error)="$any($event.target).src='./assets/img/brand/escudo.png'">
                     </div>
 
                     <div class="mppd-digital-title">
@@ -1135,7 +1135,7 @@
             <!-- Estado vacío inicial antes de procesar -->
             <div class="text-center py-4 px-3 rounded csv-empty-state" *ngIf="csvProcessedList.length === 0">
                 <img src="./assets/img/brand/mppd.png" alt="MPPD" style="height: 58px; opacity: 0.85;" class="mb-2"
-                    onerror="this.src='./assets/img/brand/escudo.png'">
+                    (error)="$any($event.target).src='./assets/img/brand/escudo.png'">
                 <h6 class="font-weight-bold mb-1" style="color: #234e52;">
                     Asistente de Carga Masiva para {{ tituloModalCargaCsv }} (Hasta 1200+ registros)
                 </h6>

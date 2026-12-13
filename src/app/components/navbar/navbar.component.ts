@@ -25,6 +25,13 @@ import { JwtHelperService } from "@auth0/angular-jwt";
 
 registerLocaleData(localeEs);
 
+export type TotpState =
+  | "IDLE"
+  | "QR_GENERATED_UNVERIFIED"
+  | "VERIFYING"
+  | "ACTIVE"
+  | "DISABLING_CHALLENGE";
+
 interface Change {
   usuario: string;
   clave: string;
@@ -68,8 +75,9 @@ export class NavbarComponent implements OnInit {
   public passwordStrengthColor: string = "";
   public passwordStrengthWidth: number = 0;
 
-  // Propiedades de Seguridad (Tabs y 2FA / TOTP)
+  // Propiedades de Seguridad (Tabs y Máquina de Estados 2FA / TOTP)
   public activeSecurityTab: "password" | "totp" = "password";
+  public totpState: TotpState = "IDLE";
   public showTotpSection: boolean = false;
   public showTotpQrPreview: boolean = false;
   public totpQrCodeUrl: string = "";
@@ -82,6 +90,7 @@ export class NavbarComponent implements OnInit {
   public isTotpPendingConfirm: boolean = false;
   public confirmOtp: string[] = ["", "", "", "", "", ""];
   public isConfirmOtpInvalid: boolean = false;
+  public isConfirmOtpSuccess: boolean = false;
   public isVerifyingConfirmTotp: boolean = false;
   public confirmOtpErrorMsg: string = "";
   public showExitTotpWarning: boolean = false;
@@ -91,8 +100,16 @@ export class NavbarComponent implements OnInit {
   public showDisableTotpVerify: boolean = false;
   public disableOtp: string[] = ["", "", "", "", "", ""];
   public isDisableOtpInvalid: boolean = false;
+  public isDisableOtpSuccess: boolean = false;
   public isVerifyingDisableTotp: boolean = false;
   public disableOtpErrorMsg: string = "";
+
+  public get pendingTotpVerification(): boolean {
+    return (
+      this.isTotpPendingConfirm ||
+      this.totpState === "QR_GENERATED_UNVERIFIED"
+    );
+  }
 
   public booleanIsSidenav = false;
 
@@ -257,32 +274,78 @@ export class NavbarComponent implements OnInit {
     this.showClave = false;
     this.showNueva = false;
     this.showRepite = false;
+    this.totpState = this.isTotpActive ? "ACTIVE" : "IDLE";
 
     this.Change.usuario = this.loginService.Usuario.usuario;
 
     this.modalService.open(modal, {
       centered: true,
       size: "lg",
-      backdrop: "static", // Cambiado a static para evitar cierres accidentales
-      keyboard: false,
+      backdrop: true,
+      keyboard: true,
+      beforeDismiss: () => this.canDismissSecurityModal(),
       windowClass: "fondo-modal modal-security-corp",
     });
+
+    this.enfocarInputPassword();
+  }
+
+  /**
+   * Guardia de cierre (canDeactivate del modal): intercepta Escape, clic fuera
+   * del modal (backdrop) y botón X mientras exista un QR sin verificar.
+   */
+  private canDismissSecurityModal(): boolean {
+    if (
+      this.isVerifyingDisableTotp ||
+      this.isVerifyingConfirmTotp ||
+      this.isGeneratingTotp ||
+      this.isRollingBackTotp
+    ) {
+      return false;
+    }
+
+    if (this.pendingTotpVerification) {
+      this.activeSecurityTab = "totp";
+      this.showExitTotpWarning = true;
+      this.enfocarConfirmOtp();
+      return false;
+    }
+
+    return true;
+  }
+
+  private enfocarInputPassword() {
+    setTimeout(() => {
+      const el = this.document.getElementById(
+        "sec-clave-actual",
+      ) as HTMLInputElement;
+      if (el) el.focus();
+    }, 90);
   }
 
   selectSecurityTab(tab: "password" | "totp") {
-    if (this.isTotpPendingConfirm && tab === "password") {
+    if (this.pendingTotpVerification && tab === "password") {
       this.showExitTotpWarning = true;
-      this.utilservice.AlertMini(
-        "top-end",
-        "warning",
-        "Confirme el código de 6 dígitos del nuevo QR o descarte la activación antes de cambiar de sección.",
-        3500,
-      );
+      this.enfocarConfirmOtp();
       return;
     }
     this.activeSecurityTab = tab;
-    if (tab === "totp" && this.isTotpActive && !this.totpQrCodeUrl && this.totpSecret) {
-      this.activarSinEvento();
+    if (tab === "password") {
+      this.enfocarInputPassword();
+    } else if (tab === "totp") {
+      if (this.isTotpActive && !this.totpQrCodeUrl && this.totpSecret) {
+        this.activarSinEvento();
+      }
+      if (this.pendingTotpVerification) {
+        this.enfocarConfirmOtp();
+      } else if (this.showDisableTotpVerify) {
+        setTimeout(() => {
+          const first = this.document.querySelector(
+            ".sec-otp-box",
+          ) as HTMLInputElement;
+          if (first) first.focus();
+        }, 60);
+      }
     }
   }
 
@@ -402,8 +465,10 @@ export class NavbarComponent implements OnInit {
    * Abre el panel de confirmación con código de 6 dígitos antes de llamar a _SYS_UUserTOTP.
    */
   iniciarDesactivarTotp() {
+    this.totpState = "DISABLING_CHALLENGE";
     this.showDisableTotpVerify = true;
     this.isDisableOtpInvalid = false;
+    this.isDisableOtpSuccess = false;
     this.disableOtpErrorMsg = "";
     this.disableOtp = ["", "", "", "", "", ""];
 
@@ -421,9 +486,13 @@ export class NavbarComponent implements OnInit {
   cancelarDesactivarTotp() {
     this.showDisableTotpVerify = false;
     this.isDisableOtpInvalid = false;
+    this.isDisableOtpSuccess = false;
     this.isVerifyingDisableTotp = false;
     this.disableOtpErrorMsg = "";
     this.disableOtp = ["", "", "", "", "", ""];
+    if (this.isTotpActive) {
+      this.totpState = "ACTIVE";
+    }
     const inputs = this.document.querySelectorAll(
       ".sec-otp-box",
     ) as NodeListOf<HTMLInputElement>;
@@ -508,6 +577,7 @@ export class NavbarComponent implements OnInit {
   private resetConfirmOtpState() {
     this.confirmOtp = ["", "", "", "", "", ""];
     this.isConfirmOtpInvalid = false;
+    this.isConfirmOtpSuccess = false;
     this.isVerifyingConfirmTotp = false;
     this.confirmOtpErrorMsg = "";
     const inputs = this.document.querySelectorAll(
@@ -652,25 +722,31 @@ export class NavbarComponent implements OnInit {
     }
 
     this.isVerifyingConfirmTotp = true;
+    this.totpState = "VERIFYING";
     this.confirmOtpErrorMsg = "";
 
     this.apiService.Validar_TOTP(otpCode, currentToken).subscribe(
       (data) => {
         this.isVerifyingConfirmTotp = false;
         if (data && data.msj === "Ok") {
-          this.isTotpPendingConfirm = false;
-          this.showExitTotpWarning = false;
-          this.isTotpActive = true;
-          this.showTotpSection = true;
-          this.showTotpQrPreview = false;
-          this.resetConfirmOtpState();
-          this.utilservice.AlertMini(
-            "top-end",
-            "success",
-            "¡2FA confirmado y activado correctamente!",
-            3500,
-          );
+          this.isConfirmOtpSuccess = true;
+          setTimeout(() => {
+            this.isTotpPendingConfirm = false;
+            this.showExitTotpWarning = false;
+            this.isTotpActive = true;
+            this.totpState = "ACTIVE";
+            this.showTotpSection = true;
+            this.showTotpQrPreview = false;
+            this.resetConfirmOtpState();
+            this.utilservice.AlertMini(
+              "top-end",
+              "success",
+              "¡2FA confirmado y activado correctamente!",
+              3500,
+            );
+          }, 700);
         } else {
+          this.totpState = "QR_GENERATED_UNVERIFIED";
           this.manejarErrorConfirmOtp(
             data?.msj || "Código incorrecto. Verifique el código en su app.",
           );
@@ -678,6 +754,7 @@ export class NavbarComponent implements OnInit {
       },
       (error) => {
         this.isVerifyingConfirmTotp = false;
+        this.totpState = "QR_GENERATED_UNVERIFIED";
         const msg =
           error?.error?.msj ||
           "Código incorrecto o expirado. Verifique e intente de nuevo.";
@@ -742,6 +819,7 @@ export class NavbarComponent implements OnInit {
         this.isTotpPendingConfirm = false;
         this.showExitTotpWarning = false;
         this.isTotpActive = false;
+        this.totpState = "IDLE";
         this.showTotpSection = false;
         this.showTotpQrPreview = false;
         this.totpQrCodeUrl = "";
@@ -750,7 +828,7 @@ export class NavbarComponent implements OnInit {
         this.utilservice.AlertMini(
           "top-end",
           "info",
-          "Activación 2FA omitida. El código generado fue eliminado.",
+          "Activación 2FA descartada. El token generado fue eliminado.",
           3500,
         );
         if (modal) modal.dismiss("Discard");
@@ -815,14 +893,19 @@ export class NavbarComponent implements OnInit {
     }
 
     this.isVerifyingDisableTotp = true;
+    this.totpState = "VERIFYING";
     this.disableOtpErrorMsg = "";
 
     this.apiService.Validar_TOTP(otpCode, currentToken).subscribe(
       (data) => {
         if (data && data.msj === "Ok") {
-          this.limpiarTotp();
+          this.isDisableOtpSuccess = true;
+          setTimeout(() => {
+            this.limpiarTotp();
+          }, 550);
         } else {
           this.isVerifyingDisableTotp = false;
+          this.totpState = "DISABLING_CHALLENGE";
           this.manejarErrorSecOtp(
             data?.msj || "Código TOTP inválido. Verifique e intente nuevamente.",
           );
@@ -830,6 +913,7 @@ export class NavbarComponent implements OnInit {
       },
       (error) => {
         this.isVerifyingDisableTotp = false;
+        this.totpState = "DISABLING_CHALLENGE";
         const msg =
           error?.error?.msj ||
           "Código incorrecto o expirado. Inténtelo nuevamente.";
@@ -856,6 +940,7 @@ export class NavbarComponent implements OnInit {
         this.totpSecret = data.msj;
         this.isTotpPendingConfirm = true;
         this.isTotpActive = false;
+        this.totpState = "QR_GENERATED_UNVERIFIED";
         this.showTotpSection = true;
         this.showTotpQrPreview = true;
         this.enfocarConfirmOtp();
@@ -885,6 +970,7 @@ export class NavbarComponent implements OnInit {
         this.showTotpSection = false;
         this.showTotpQrPreview = false;
         this.isTotpActive = false;
+        this.totpState = "IDLE";
         this.totpQrCodeUrl = "";
         this.totpSecret = "";
         this.cancelarDesactivarTotp();
@@ -969,6 +1055,7 @@ export class NavbarComponent implements OnInit {
 
   activarSinEvento() {
     this.isTotpActive = true;
+    this.totpState = "ACTIVE";
     this.apiService.GetImageQR(this.totpSecret).subscribe(
       (data) => {
         console.log(data);

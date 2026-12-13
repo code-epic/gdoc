@@ -1,4 +1,6 @@
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations";
+import { ɵDomSharedStylesHost, ɵSharedStylesHost } from "@angular/platform-browser";
+import { CspNonceStylesHost } from "./core/csp-nonce-styles-host";
 import { NgModule } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { HttpClientModule, HTTP_INTERCEPTORS } from "@angular/common/http";
@@ -290,6 +292,14 @@ const ngWizardConfig: NgWizardConfig = {
     {
       provide: MAT_DATE_LOCALE,
       useValue: "es-ES",
+    },
+    {
+      provide: ɵDomSharedStylesHost,
+      useClass: CspNonceStylesHost,
+    },
+    {
+      provide: ɵSharedStylesHost,
+      useExisting: ɵDomSharedStylesHost,
     },
     PushService,
   ],

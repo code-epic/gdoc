@@ -70,11 +70,11 @@
                 "scripts": true,
                 "styles": {
                   "minify": false,
-                  "inlineCritical": true
+                  "inlineCritical": false
                 },
                 "fonts": true
               },
-             "outputHashing": "all",
+             "outputHashing": "all"
            }
           }
         },
