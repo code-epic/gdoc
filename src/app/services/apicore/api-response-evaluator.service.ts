@@ -1,6 +1,11 @@
 import { Injectable } from "@angular/core";
 
-export type ApiEvaluatedCase = "ACCESS_LEVEL" | "FUNCTION_ERROR_77" | null;
+export type ApiEvaluatedCase =
+  | "ACCESS_LEVEL"
+  | "SECURITY_VIOLATION"
+  | "FORBIDDEN_GENERIC"
+  | "FUNCTION_ERROR_77"
+  | null;
 
 export interface ApiEvaluationContext {
   endpoint?: string;
@@ -51,15 +56,56 @@ export class ApiResponseEvaluatorService {
         : NaN;
     const codigo =
       payload.contenido && typeof payload.contenido === "object"
-        ? payload.contenido.codigo
-        : undefined;
+        ? String(payload.contenido.codigo || "").trim()
+        : "";
+    const msjRaw = typeof payload.msj === "string" ? payload.msj.trim() : "";
+    const msjNorm = msjRaw
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
 
-    // Caso A: Error de Nivel de Acceso (tipo === 403 o contenido.codigo === "ERR_ACCESS_LEVEL")
-    if (tipoNum === 403 || codigo === "ERR_ACCESS_LEVEL") {
-      this.mostrarToastAccesoDenegado(payload, context);
+    // Caso A1: Error de Nivel de Acceso / API Privada (solo cuando es ERR_ACCESS_LEVEL o mensaje de API privada/dominio)
+    const esErrorNivelAcceso =
+      codigo === "ERR_ACCESS_LEVEL" ||
+      (tipoNum === 403 &&
+        (msjNorm.includes("es privada") ||
+          msjNorm.includes("acceso a ese dominio") ||
+          (payload.contenido &&
+            payload.contenido.aplicacion_requerida !== undefined)));
+
+    if (esErrorNivelAcceso) {
+      this.mostrarToastAccesoPrivado(payload, context);
       return {
         handled: true,
         caseType: "ACCESS_LEVEL",
+        payload,
+      };
+    }
+
+    // Caso A2: Violación de Seguridad / Intento de Inyección (tipo === 403 con ERR ACCESS / violación / inyección)
+    const esViolacionSeguridad =
+      tipoNum === 403 &&
+      (msjNorm.includes("violacion") ||
+        msjNorm.includes("inyeccion") ||
+        msjNorm.includes("err access") ||
+        codigo.toUpperCase().includes("VIOLATION") ||
+        codigo.toUpperCase().includes("INJECTION"));
+
+    if (esViolacionSeguridad) {
+      this.mostrarToastViolacionSeguridad(payload, context);
+      return {
+        handled: true,
+        caseType: "SECURITY_VIOLATION",
+        payload,
+      };
+    }
+
+    // Caso A3: Otro 403 genérico (sin asumir "API privada")
+    if (tipoNum === 403) {
+      this.mostrarToastForbiddenGenerico(payload, context);
+      return {
+        handled: true,
+        caseType: "FORBIDDEN_GENERIC",
         payload,
       };
     }
@@ -93,7 +139,7 @@ export class ApiResponseEvaluatorService {
     return null;
   }
 
-  private mostrarToastAccesoDenegado(
+  private mostrarToastAccesoPrivado(
     payload: any,
     context: ApiEvaluationContext,
   ): void {
@@ -129,6 +175,88 @@ export class ApiResponseEvaluatorService {
     });
   }
 
+  private mostrarToastViolacionSeguridad(
+    payload: any,
+    context: ApiEvaluationContext,
+  ): void {
+    const contenido =
+      payload.contenido && typeof payload.contenido === "object"
+        ? payload.contenido
+        : {};
+
+    const funcion = contenido.funcion || context.funcion || "";
+    const codigo = contenido.codigo || "VIOLACIÓN DE API";
+    const msj =
+      (typeof payload.msj === "string" && payload.msj.trim()) ||
+      "Violación de seguridad detectada por el servidor.";
+
+    const mensajeFinal = funcion
+      ? `${msj} (función "${funcion}").`
+      : msj;
+
+    const dedupeKey = `SECURITY_VIOLATION::${funcion}::${msj}`;
+
+    this.renderPersistentToast({
+      key: dedupeKey,
+      variant: "access",
+      badgeText: `403 · ${codigo}`,
+      title: "Violación de seguridad de API",
+      message: mensajeFinal,
+      timestampText: "",
+      rawDiagnostic: JSON.stringify(
+        {
+          caso: "SECURITY_VIOLATION",
+          endpoint: context.endpoint || "",
+          funcion,
+          respuesta: payload,
+        },
+        null,
+        2,
+      ),
+    });
+  }
+
+  private mostrarToastForbiddenGenerico(
+    payload: any,
+    context: ApiEvaluationContext,
+  ): void {
+    const contenido =
+      payload.contenido && typeof payload.contenido === "object"
+        ? payload.contenido
+        : {};
+
+    const funcion = contenido.funcion || context.funcion || "";
+    const codigo = contenido.codigo || "ACCESO DENEGADO";
+    const msj =
+      (typeof payload.msj === "string" && payload.msj.trim()) ||
+      "El servidor rechazó la solicitud por falta de permisos.";
+
+    const mensajeFinal = funcion
+      ? `${msj} (función "${funcion}").`
+      : msj;
+
+    const dedupeKey = `FORBIDDEN_403::${funcion}::${msj}`;
+
+    this.renderPersistentToast({
+      key: dedupeKey,
+      variant: "access",
+      badgeText: `403 · ${codigo}`,
+      title: "Acceso denegado",
+      message: mensajeFinal,
+      timestampText: "",
+      rawDiagnostic: JSON.stringify(
+        {
+          caso: "FORBIDDEN_GENERIC",
+          endpoint: context.endpoint || "",
+          funcion,
+          respuesta: payload,
+        },
+        null,
+        2,
+      ),
+    });
+  }
+
   private mostrarToastErrorFuncion(
     payload: any,
     context: ApiEvaluationContext,
@@ -137,18 +265,18 @@ export class ApiResponseEvaluatorService {
       (payload.contenido && payload.contenido.funcion) ||
       context.funcion ||
       "No especificada";
+    const msj =
+      (typeof payload.msj === "string" && payload.msj.trim()) ||
+      "Error en la función";
 
-    const dedupeKey = `FUNCTION_ERROR_77::${funcion}`;
+    const dedupeKey = `FUNCTION_ERROR_77::${funcion}::${msj}`;
 
     this.renderPersistentToast({
       key: dedupeKey,
       variant: "fn-error",
       badgeText: "Tipo 77 · Error de función",
-      title: "Error en función — API privada",
-      message:
-        payload.msj && payload.msj.length <= 90
-          ? `${payload.msj} — función "${funcion}" (API privada).`
-          : `Fallo al ejecutar "${funcion}" en la API privada.`,
+      title: "Error en función",
+      message: `${msj} — función "${funcion}".`,
       timestampText: "",
       rawDiagnostic: JSON.stringify(
         {

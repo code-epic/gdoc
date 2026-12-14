@@ -5,7 +5,7 @@ export const environment = {
   Url: "https://10.190.1.160",
   API: "/v1/api/",
   Hash: "22b0ad8786e195c145bd7c1905e55b15.sse",
-  buildDateTime: "Sun Dec 13 2026 12:22:40 GMT-0400 (Venezuela Time)",
+  buildDateTime: "Mon Dec 14 2026 17:07:54 GMT-0400 (Venezuela Time)",
   version: "Broglie 1.0.1-1b419f3",
   fecha: "2025-04-12 05:08:00",
   coleciones: {

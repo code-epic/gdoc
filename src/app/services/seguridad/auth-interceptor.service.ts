@@ -123,8 +123,8 @@ export class AuthInterceptorService implements HttpInterceptor {
             // this.cerrar('Pago requerido');
             break;
           case 403:
-            if (evalResult.caseType === "ACCESS_LEVEL") {
-              console.warn("Acceso denegado por nivel de dominio (ERR_ACCESS_LEVEL):", err.error);
+            if (evalResult.handled) {
+              console.warn(`Error 403 evaluado (${evalResult.caseType}):`, err.error);
             } else if (!err.error?.msj) {
               this.cerrar("Acceso denegado");
             } else {
