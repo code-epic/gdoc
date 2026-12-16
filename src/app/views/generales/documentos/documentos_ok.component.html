@@ -758,7 +758,7 @@
                 *ngIf="selectedCarpeta?.id !== 'ACTIVIDADES_EN_EL_EXTERIOR' && getCedula(activeDoc)">
                 <a [href]="fotosCasos[getCedula(activeDoc)]" target="_blank" title="Haz clic para ampliar"
                   style="display: inline-block; cursor: pointer; transition: transform 0.2s;"
-                  onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='scale(1)'">
+                  (mouseenter)="$any($event.currentTarget).style.transform='scale(1.03)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                   <img [src]="fotosCasos[getCedula(activeDoc)]"
                     *ngIf="!loadingFotos[getCedula(activeDoc)] && fotosCasos[getCedula(activeDoc)]"
                     style="width: 120px; height: 150px; object-fit: cover; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border: 2px solid #fff;"
@@ -1476,8 +1476,8 @@
                         <!-- Boletos -->
                         <div *ngIf="viaje.gastos.boletos"
                           style="min-width: 140px; flex: 1; background: #ffffff; padding: 12px 10px; border-radius: 8px; border: 1px solid #cbd5e1; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: transform 0.2s ease;"
-                          onmouseover="this.style.transform='translateY(-3px)'"
-                          onmouseout="this.style.transform='translateY(0)'">
+                          (mouseenter)="$any($event.currentTarget).style.transform='translateY(-3px)'"
+                          (mouseleave)="$any($event.currentTarget).style.transform='translateY(0)'">
                           <i class="fas fa-ticket-alt mb-2" style="font-size: 1.2rem; color: #3b82f6;"></i>
                           <span
                             style="font-size: 0.65rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Boletos
@@ -1490,8 +1490,8 @@
                         <!-- Alimentación -->
                         <div *ngIf="viaje.gastos.alimentacion"
                           style="min-width: 140px; flex: 1; background: #ffffff; padding: 12px 10px; border-radius: 8px; border: 1px solid #cbd5e1; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: transform 0.2s ease;"
-                          onmouseover="this.style.transform='translateY(-3px)'"
-                          onmouseout="this.style.transform='translateY(0)'">
+                          (mouseenter)="$any($event.currentTarget).style.transform='translateY(-3px)'"
+                          (mouseleave)="$any($event.currentTarget).style.transform='translateY(0)'">
                           <i class="fas fa-utensils mb-2" style="font-size: 1.2rem; color: #f59e0b;"></i>
                           <span
                             style="font-size: 0.65rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Alimentación</span>
@@ -1503,8 +1503,8 @@
                         <!-- Alojamiento -->
                         <div *ngIf="viaje.gastos.alojamiento"
                           style="min-width: 140px; flex: 1; background: #ffffff; padding: 12px 10px; border-radius: 8px; border: 1px solid #cbd5e1; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: transform 0.2s ease;"
-                          onmouseover="this.style.transform='translateY(-3px)'"
-                          onmouseout="this.style.transform='translateY(0)'">
+                          (mouseenter)="$any($event.currentTarget).style.transform='translateY(-3px)'"
+                          (mouseleave)="$any($event.currentTarget).style.transform='translateY(0)'">
                           <i class="fas fa-hotel mb-2" style="font-size: 1.2rem; color: #8b5cf6;"></i>
                           <span
                             style="font-size: 0.65rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Alojamiento</span>
@@ -1516,8 +1516,8 @@
                         <!-- Transporte -->
                         <div *ngIf="viaje.gastos.transporte"
                           style="min-width: 140px; flex: 1; background: #ffffff; padding: 12px 10px; border-radius: 8px; border: 1px solid #cbd5e1; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: transform 0.2s ease;"
-                          onmouseover="this.style.transform='translateY(-3px)'"
-                          onmouseout="this.style.transform='translateY(0)'">
+                          (mouseenter)="$any($event.currentTarget).style.transform='translateY(-3px)'"
+                          (mouseleave)="$any($event.currentTarget).style.transform='translateY(0)'">
                           <i class="fas fa-bus mb-2" style="font-size: 1.2rem; color: #10b981;"></i>
                           <span
                             style="font-size: 0.65rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Transporte</span>

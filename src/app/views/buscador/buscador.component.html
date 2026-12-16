@@ -19,7 +19,7 @@
             <div class="col-md-1">
               <div class="media align-items-center">
                 <div class="example-button-row">
-                  <button mat-icon-button title="Volver Atrás" onclick="history.back()">
+                  <button mat-icon-button title="Volver Atrás" appHistoryBack>
                     <mat-icon>reply</mat-icon>
                   </button>
                 </div>
@@ -204,7 +204,7 @@
                       
                       <img  align="left"
                       src="https://app.ipsfa.gob.ve/sssifanb/afiliacion/temp/{{ e.skey }}/foto.jpg"
-                      onerror="this.src='assets/img/theme/ndisponible.jpeg'" 
+                      (error)="$any($event.target).src='assets/img/theme/ndisponible.jpeg'" 
                       style="width: 75px; vertical-align: top; margin-right: 20px;border-radius: 5%;">
                       
                       <a (click)="AgregarView(e.score,e.id, indice, e.skey, e.meta.ref, e.tipo);">{{ e.skey }} - {{
@@ -241,7 +241,7 @@
                       
                       <img  align="left"
                       src="https://app.ipsfa.gob.ve/sssifanb/afiliacion/temp/{{ e.skey }}/foto.jpg"
-                      onerror="this.src='assets/img/theme/ndisponible.jpeg'" 
+                      (error)="$any($event.target).src='assets/img/theme/ndisponible.jpeg'" 
                       style="width: 75px; vertical-align: top; margin-right: 20px;border-radius: 5%;">
                       
                       <a (click)="AgregarView(e.score,e.id, indice, e.skey, e.meta.ref, e.tipo);">{{ e.skey }} - {{

@@ -135,7 +135,7 @@
                                                                     </button>
                                                                 </div>
                                                                 <div class="col-md-2 texto-lista">
-                                                                    <a href="javascript:void(0)" class="doc-code-link font-weight-bold text-dark" (click)="openDetalleModal(detalleDocumento, e)" matTooltip="Ver detalle del documento">
+                                                                    <a role="button" tabindex="0" class="doc-code-link font-weight-bold text-dark" (click)="openDetalleModal(detalleDocumento, e)" matTooltip="Ver detalle del documento">
                                                                         {{ getDetalle(e) }}
                                                                     </a>
                                                                     &nbsp;<font [color]="e.color">{{ e.simbolo }}</font>
@@ -239,7 +239,7 @@
                                                                      </mat-checkbox>
                                                                  </div>
                                                                  <div class="col-md-2 texto-lista">
-                                                                     <a href="javascript:void(0)" class="doc-code-link font-weight-bold text-dark" (click)="openDetalleModal(detalleDocumento, e)" matTooltip="Ver detalle del documento">
+                                                                     <a role="button" tabindex="0" class="doc-code-link font-weight-bold text-dark" (click)="openDetalleModal(detalleDocumento, e)" matTooltip="Ver detalle del documento">
                                                                          {{ getDetalle(e) }}
                                                                      </a>
                                                                      &nbsp;<font [color]="e.color">{{ e.simbolo }}</font>
@@ -779,7 +779,7 @@
                 <!-- Encabezado Institucional Formal -->
                 <div class="row align-items-center pb-3 mb-3 border-bottom border-dark" style="border-bottom-width: 2px !important;">
                     <div class="col-3 text-center">
-                        <img src="assets/images/escudo.png" alt="Escudo MPPD" style="max-height: 75px;" onError="this.style.display='none'">
+                        <img src="assets/images/escudo.png" alt="Escudo MPPD" style="max-height: 75px;" (error)="$any($event.target).style.display='none'">
                     </div>
                     <div class="col-6 text-center">
                         <h6 class="text-uppercase font-weight-bold mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px; color: #212529;">

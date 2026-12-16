@@ -30,7 +30,7 @@
                         <div class="col-md-1">
                             <div class="media align-items-center">
                                 <div class="example-button-row">
-                                    <button mat-icon-button title="Volver Atrás" onclick="history.back()">
+                                    <button mat-icon-button title="Volver Atrás" appHistoryBack>
                                         <mat-icon>arrow_back</mat-icon>
                                     </button>
                                 </div>
@@ -828,7 +828,7 @@
                                             <select class="input-custom" [(ngModel)]="Doc.codigo"
                                                 [ngModelOptions]="{standalone: true}">
                                                 <option value="0">Seleccione</option>
-                                                <option *ngFor="let x of lstCA" [value]="x.nomb + ' - ' + x.obse">{{
+                                                <option *ngFor="let x of lstCA" [value]="x.nomb">{{
                                                     x.nomb }} - {{ x.obse }}</option>
                                             </select>
                                         </div>
@@ -1194,7 +1194,7 @@
                     <div class="card-header bg-info"
                         style="background-image: url('./assets/img/theme/inn.svg'); height: 80px;">
                         <div class="card-avatar text-center">
-                            <a href="javascript:;">
+                            <a role="button" tabindex="0">
                                 <img class="img img-raised rounded-circle" src="./assets/img/theme/pdf2.jpeg"
                                     style="width:100px;z-index: 1; margin-top: -5px;">3
                             </a>
@@ -1654,7 +1654,7 @@
                                         <select class="input-custom" [ngModelOptions]="{standalone: true}"
                                             [(ngModel)]="Doc.codigo" value="{{Doc.codigo}}" id="cod">
                                             <option value="0">Seleccione</option>
-                                            <option *ngFor="let x of lstCA" value="{{x.nomb + ' - ' + x.obse}}">{{ x.nomb }}
+                                            <option *ngFor="let x of lstCA" [value]="x.nomb">{{ x.nomb }}
                                                 - {{ x.obse }}
                                             </option>
                                         </select>

@@ -2661,8 +2661,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             </label>
             <textarea id="swal-obs-oficio-aprobado" class="form-control" rows="3"
                       style="font-size: 0.82rem; text-transform: uppercase;"
-                      placeholder="INSTRUCCIONES U OBSERVACIONES DEL MINISTRO..."
-                      oninput="this.value = this.value.toUpperCase()">${comentarioActual}</textarea>
+                      placeholder="INSTRUCCIONES U OBSERVACIONES DEL MINISTRO...">${comentarioActual}</textarea>
           </div>
         </div>
       `,
@@ -2721,8 +2720,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             </label>
             <textarea id="swal-obs-oficio-rechazo" class="form-control" rows="3"
                       style="font-size: 0.82rem; text-transform: uppercase;"
-                      placeholder="INDIQUE EL MOTIVO U OBSERVACIÓN DEL RECHAZO..."
-                      oninput="this.value = this.value.toUpperCase()"></textarea>
+                      placeholder="INDIQUE EL MOTIVO U OBSERVACIÓN DEL RECHAZO..."></textarea>
           </div>
         </div>
       `,
@@ -2993,10 +2991,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             <textarea id="swal-mppd-comentario"
                       rows="3"
                       style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 0.82rem; font-family: inherit; border: 1.5px solid #cbd5e1; border-radius: 6px; resize: vertical; text-transform: uppercase; outline: none; transition: border-color 0.2s;"
-                      placeholder="OBSERVACIONES O INSTRUCCIONES DEL MINISTRO..."
-                      onfocus="this.style.borderColor='#8e1c26'"
-                      onblur="this.style.borderColor='#cbd5e1'"
-                      oninput="this.value = this.value.toUpperCase()"></textarea>
+                      placeholder="OBSERVACIONES O INSTRUCCIONES DEL MINISTRO..."></textarea>
           </div>
         `
       }
@@ -3884,8 +3879,7 @@ export class DocumentosOkComponent implements OnInit, OnDestroy {
             <textarea id="swal-mppd-comentario-ext"
                       rows="3"
                       style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 0.82rem; font-family: inherit; border: 1.5px solid #cbd5e1; border-radius: 6px; resize: vertical; text-transform: uppercase; outline: none;"
-                      placeholder="${esVarias ? "INSTRUCCIONES U OBSERVACIONES PARA LA ACTIVIDAD VARIA..." : "INSTRUCCIONES U OBSERVACIONES PARA EL VIAJE AL EXTERIOR..."}"
-                      oninput="this.value = this.value.toUpperCase()">${comentarioInicial}</textarea>
+                      placeholder="${esVarias ? "INSTRUCCIONES U OBSERVACIONES PARA LA ACTIVIDAD VARIA..." : "INSTRUCCIONES U OBSERVACIONES PARA EL VIAJE AL EXTERIOR..."}">${comentarioInicial}</textarea>
           </div>
         </div>
       `,

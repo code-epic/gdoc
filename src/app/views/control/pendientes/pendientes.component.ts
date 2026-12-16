@@ -451,8 +451,101 @@ export class PendientesComponent implements OnInit {
     this.consultarDocument(undefined);
   }
 
+  volverAtras(): void {
+    window.history.back();
+  }
+
   dwUrl(ncontrol: string, archivo: string): string {
     return this.apiService.Dws(btoa("D" + ncontrol) + "/" + archivo);
+  }
+
+  private esFichaFirmadaGenerada(nombreArchivo: string): boolean {
+    const clean = (nombreArchivo || "").toString().trim().toUpperCase();
+    return (
+      clean.startsWith("PC-") ||
+      clean.startsWith("EXT-") ||
+      clean.startsWith("VAR-")
+    );
+  }
+
+  /**
+   * Al hacer clic en el botón PDF del buscador general, abre el documento escaneado original.
+   * Si el campo `archivo` apunta a la ficha firmada generada (PC-/EXT-/VAR-), consulta
+   * WKF_CDocumentoDetalle y extrae el archivo escaneado original del historial de adjuntos.
+   */
+  abrirPdfOriginal(e: any, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!e || !e.archivo) return;
+
+    const archivoActual = String(e.archivo).trim();
+
+    // Si ya se resolvió antes o no es una ficha firmada generada, abrir directo
+    if (e._archivoOriginal) {
+      window.open(this.dwUrl(e.numc, e._archivoOriginal), "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (!this.esFichaFirmadaGenerada(archivoActual) || !e.id) {
+      window.open(this.dwUrl(e.numc, archivoActual), "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    const xAPI: IAPICore = {
+      funcion: "WKF_CDocumentoDetalle",
+      parametros: `1,1,${e.id}`,
+      valores: "",
+    };
+
+    this.apiService.Ejecutar(xAPI).subscribe(
+      (data) => {
+        let archivoOriginal = archivoActual;
+        try {
+          const detail = data?.Cuerpo?.[0];
+          if (detail && detail.hz_adjunto) {
+            const rawHz =
+              typeof detail.hz_adjunto === "string"
+                ? JSON.parse(detail.hz_adjunto)
+                : detail.hz_adjunto;
+            const lista = Array.isArray(rawHz)
+              ? rawHz.map((item: any) =>
+                  typeof item === "string" ? JSON.parse(item) : item,
+                )
+              : [];
+
+            // Filtrar adjuntos que NO son fichas firmadas generadas (PC-/EXT-/VAR-)
+            const originales = lista.filter(
+              (item: any) =>
+                item?.nombre && !this.esFichaFirmadaGenerada(item.nombre),
+            );
+            if (originales.length > 0) {
+              // Tomar el adjunto original (el primero/más antiguo que coincide con el escaneo inicial)
+              archivoOriginal = originales[0].nombre;
+            }
+          }
+        } catch (err) {
+          console.warn(
+            "[Buscador] No se pudo parsear historial de adjuntos, usando archivo actual:",
+            err,
+          );
+        }
+
+        e._archivoOriginal = archivoOriginal;
+        window.open(
+          this.dwUrl(e.numc, archivoOriginal),
+          "_blank",
+          "noopener,noreferrer",
+        );
+      },
+      () => {
+        window.open(
+          this.dwUrl(e.numc, archivoActual),
+          "_blank",
+          "noopener,noreferrer",
+        );
+      },
+    );
   }
 
   open(content) {

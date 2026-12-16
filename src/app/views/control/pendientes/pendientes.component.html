@@ -30,7 +30,7 @@
             <div class="col-md-1">
               <div class="media align-items-center">
                 <div class="example-button-row">
-                  <button mat-icon-button title="Volver Atrás" onclick="history.back()">
+                  <button type="button" mat-icon-button title="Volver Atrás" (click)="volverAtras()">
                     <mat-icon>arrow_back</mat-icon>
                   </button>
                 </div>
@@ -154,12 +154,13 @@
                 <div class="col-md-4 text-right d-flex align-items-center justify-content-end" style="min-height: 40px;">
                   <div class="d-flex align-items-center justify-content-end" style="gap: 8px; width: 100%;">
                     
-                    <!-- PDF download pill -->
-                    <a [href]="dwUrl(e.numc, e.archivo)" target="top" rel="noopener noreferrer"
+                    <!-- PDF download pill (abre siempre el documento escaneado original) -->
+                    <button type="button"
+                      (click)="abrirPdfOriginal(e, $event)"
                       class="pdf-pill" *ngIf="e.archivo && e.archivo != '' && !e.statusprogreso">
                       <mat-icon>picture_as_pdf</mat-icon>
                       <span>PDF</span>
-                    </a>
+                    </button>
 
                     <!-- Upload button (adjuntar) -->
                     <button type="button" class="btn-attach" matTooltip="Adjuntar PDF" (click)="openAdjuntar(adjuntar, e.numc, i)" *ngIf="!e.statusprogreso">

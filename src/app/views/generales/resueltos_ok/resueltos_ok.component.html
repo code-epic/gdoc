@@ -409,7 +409,7 @@
                         *ngIf="showingFirmados && currentProfile === 'Direccion' && !(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
                         (click)="openDistributionModal(doc); $event.stopPropagation()" title="Publicar Documento"
                         style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8f5e9; color: #2e7d32; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                         <i class="fas fa-route" style="font-size: 1rem;"></i>
                       </button>
 
@@ -419,7 +419,7 @@
                         (click)="VerPDF(doc); $event.stopPropagation()"
                         [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
                         style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                         <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
                       </button>
 
@@ -428,7 +428,7 @@
                         (click)="startImmersiveMode(doc, currentProfile); $event.stopPropagation()"
                         title="Visualizar Documento"
                         style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                        (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                         <i class="fas fa-eye" style="font-size: 1rem;"></i>
                       </button>
 
@@ -534,7 +534,7 @@
                     *ngIf="showingFirmados && currentProfile === 'Direccion' && !(doc.normal == 1 || doc.pdf_rrss == 1 || doc.oficio == 1 || doc.gaceta == 1 || doc.sobre == 1 || doc.no_publicar == 1)"
                     (click)="openDistributionModal(doc); $event.stopPropagation()" title="Publicar Documento"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8f5e9; color: #2e7d32; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-route" style="font-size: 1rem;"></i>
                   </button>
 
@@ -544,7 +544,7 @@
                     (click)="VerPDF(doc); $event.stopPropagation()"
                     [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
                   </button>
 
@@ -553,7 +553,7 @@
                     (click)="startImmersiveMode(doc, currentProfile); $event.stopPropagation()"
                     title="Visualizar Documento"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-eye" style="font-size: 1rem;"></i>
                   </button>
 
@@ -656,7 +656,7 @@
                     (click)="VerPDF(doc); $event.stopPropagation()"
                     [title]="showingFirmados ? 'Documento Firmado' : 'Ver PDF'"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e8eaf6; color: #3949ab; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-file-pdf" style="font-size: 1rem;"></i>
                   </button>
 
@@ -665,7 +665,7 @@
                     *ngIf="showingFirmados && currentProfile === 'Edicion' && (doc.numero_resol || doc.numero_resuelto)"
                     (click)="openProcessModal(doc); $event.stopPropagation()" title="Procesar Casos"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #fff3e0; color: #f57c00; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-cogs" style="font-size: 1rem;"></i>
                   </button>
 
@@ -673,7 +673,7 @@
                   <button class="btn btn-sm" *ngIf="currentProfile === 'Edicion' && !showingFirmados"
                     (click)="startImmersiveMode(doc, 'Edicion'); $event.stopPropagation()" title="Editar y Redactar"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e0f2f1; color: #00897b; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-pencil-alt" style="font-size: 1rem;"></i>
                   </button>
 
@@ -682,7 +682,7 @@
                     (click)="startImmersiveMode(doc, currentProfile === 'Edicion' ? 'Revision' : currentProfile); $event.stopPropagation()"
                     title="Visualizar Documento"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e3f2fd; color: #1e88e5; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-eye" style="font-size: 1rem;"></i>
                   </button>
 
@@ -692,7 +692,7 @@
                     class="btn btn-sm" (click)="startImmersiveMode(doc, 'Edicion'); $event.stopPropagation()"
                     title="Resolución (ADMINISTRADOR)"
                     style="width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #e0f7fa; color: #006064; border: none; transition: transform 0.2s;"
-                    onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                    (mouseenter)="$any($event.currentTarget).style.transform='scale(1.1)'" (mouseleave)="$any($event.currentTarget).style.transform='scale(1)'">
                     <i class="fas fa-user-shield" style="font-size: 1rem;"></i>
                   </button>
                 </div>

@@ -76,7 +76,7 @@
                     </button>
                   </div>
                   <div class="col-md-3 texto-lista">
-                    <a href="javascript:void(0)" class="doc-code-link text-dark text-decoration-none" style="display: block;" (click)="openDetalleModal(detalleDocumento, e)" matTooltip="Ver detalle del documento">
+                    <a role="button" tabindex="0" class="doc-code-link text-dark text-decoration-none" style="display: block;" (click)="openDetalleModal(detalleDocumento, e)" matTooltip="Ver detalle del documento">
                       <span class="font-weight-bold">{{ getDetalle(e) }}</span>
                       &nbsp;<font style="color:green">{{ e.simbolo}}</font>
                       <div class="text-muted small mt-1">{{ e.numc }}</div>
@@ -147,7 +147,7 @@
                     </button>
                   </div>
                   <div class="col-md-3 texto-lista">
-                    <a href="javascript:void(0)" class="doc-code-link text-dark text-decoration-none" style="display: block;" (click)="openDetalleModal(detalleDocumento, e)" [matTooltip]="e.numc">
+                    <a role="button" tabindex="0" class="doc-code-link text-dark text-decoration-none" style="display: block;" (click)="openDetalleModal(detalleDocumento, e)" [matTooltip]="e.numc">
                       <span class="font-weight-bold">{{ getDetalle(e) }}</span>
                       &nbsp;<font style="color:green">{{ e.simbolo }}</font>
                       <div class="text-muted small mt-1">{{ e.numc }}</div>
@@ -217,7 +217,7 @@
                     </button>
                   </div>
                   <div class="col-md-3 texto-lista">
-                    <a href="javascript:void(0)" class="doc-code-link text-dark text-decoration-none" style="display: block;" (click)="openDetalleModal(detalleDocumento, e)" [matTooltip]="e.numc">
+                    <a role="button" tabindex="0" class="doc-code-link text-dark text-decoration-none" style="display: block;" (click)="openDetalleModal(detalleDocumento, e)" [matTooltip]="e.numc">
                       <span class="font-weight-bold">{{ getDetalle(e) }}</span>
                       &nbsp;<font style="color:green">{{ e.simbolo }}</font>
                       <div class="text-muted small mt-1">{{ e.numc }}</div>
@@ -373,7 +373,7 @@
                 <!-- Encabezado Institucional Formal -->
                 <div class="row align-items-center pb-3 mb-3 border-bottom border-dark" style="border-bottom-width: 2px !important;">
                     <div class="col-3 text-center">
-                        <img src="assets/images/escudo.png" alt="Escudo MPPD" style="max-height: 75px;" onError="this.style.display='none'">
+                        <img src="assets/images/escudo.png" alt="Escudo MPPD" style="max-height: 75px;" (error)="$any($event.target).style.display='none'">
                     </div>
                     <div class="col-6 text-center">
                         <h6 class="text-uppercase font-weight-bold mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px; color: #212529;">
