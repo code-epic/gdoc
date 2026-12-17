@@ -355,37 +355,196 @@ export class ApiService {
   }
 
   /**
-   * Consulta el detalle actualizado del documento (`WKF_CDocumentoDetalle`) para resolver
-   * el adjunto más reciente (sincronizado entre todas las áreas del sistema) y lo abre
+   * Consulta `WKF_CDocumentoDetalle` validando estrictamente que `detail.ncontrol` coincida
+   * con el número de control (`numc`) del documento.
+   * - Si `preferirSeguimiento` es true (ej. Resoluciones), resuelve directamente el `id` más
+   *   reciente en `WKF_CSeguimiento` por `numc` (evitando registros duplicados antiguos como
+   *   `idd` desfasados) y hace un único llamado a `WKF_CDocumentoDetalle`.
+   * - Nunca intenta `doc.id` cuando el objeto proviene de un buzón con `doc.idd`.
+   */
+  obtenerDetalleVerificado(
+    doc: any,
+    opciones?: { preferirSeguimiento?: boolean },
+  ): Observable<any> {
+    return new Observable<any>((observer) => {
+      if (!doc) {
+        observer.next(null);
+        observer.complete();
+        return;
+      }
+
+      const numcOriginal = (doc.numc || doc.ncontrol || doc.documento || "")
+        .toString()
+        .trim();
+      const numcEsperado = numcOriginal.toUpperCase();
+
+      const coincideNcontrol = (detail: any): boolean => {
+        if (!detail) return false;
+        if (!numcEsperado) return true;
+        const nc = (detail.ncontrol || detail.numc || "")
+          .toString()
+          .trim()
+          .toUpperCase();
+        return nc === numcEsperado;
+      };
+
+      const consultarPorId = (
+        idConsulta: string,
+        onFail: () => void,
+      ): void => {
+        const xAPI: IAPICore = {
+          funcion: "WKF_CDocumentoDetalle",
+          parametros: `1,1,${idConsulta}`,
+          valores: "",
+        };
+        this.Ejecutar(xAPI).subscribe(
+          (data) => {
+            const detail = data?.Cuerpo?.[0];
+            if (coincideNcontrol(detail)) {
+              doc._idVerificado = idConsulta;
+              observer.next(detail);
+              observer.complete();
+            } else {
+              onFail();
+            }
+          },
+          () => {
+            onFail();
+          },
+        );
+      };
+
+      const idLocalPrincipal =
+        doc.idd !== null && doc.idd !== undefined && String(doc.idd).trim() !== ""
+          ? String(doc.idd).trim()
+          : doc.id !== null && doc.id !== undefined && String(doc.id).trim() !== ""
+            ? String(doc.id).trim()
+            : "";
+
+      const resolverPorSeguimiento = (permitirFallbackLocal: boolean) => {
+        const fallbackFinal = () => {
+          if (permitirFallbackLocal && idLocalPrincipal) {
+            consultarPorId(idLocalPrincipal, () => {
+              observer.next(null);
+              observer.complete();
+            });
+          } else {
+            observer.next(null);
+            observer.complete();
+          }
+        };
+
+        if (!numcOriginal) {
+          fallbackFinal();
+          return;
+        }
+        const hoy = new Date().toISOString().slice(0, 10);
+        const xAPISeg: IAPICore = {
+          funcion: "WKF_CSeguimiento",
+          // tipoDocumento = 2 corresponde a búsqueda exacta por NRO. CONTROL en Seguimiento
+          parametros: `,2000-01-01,${hoy},${numcOriginal},2,0`,
+          valores: "",
+        };
+        this.Ejecutar(xAPISeg).subscribe(
+          (segData) => {
+            const lista = Array.isArray(segData?.Cuerpo) ? segData.Cuerpo : [];
+            const coincidencias = lista.filter((r: any) => {
+              const nc = (r?.ncontrol || r?.numc || "")
+                .toString()
+                .trim()
+                .toUpperCase();
+              return nc === numcEsperado;
+            });
+
+            if (coincidencias.length === 0) {
+              fallbackFinal();
+              return;
+            }
+
+            // Priorizar el registro más reciente (mayor ID numérico), igual que Seguimiento
+            coincidencias.sort(
+              (a: any, b: any) => (Number(b?.id) || 0) - (Number(a?.id) || 0),
+            );
+            const match = coincidencias[0];
+
+            const idReal =
+              match.id !== null && match.id !== undefined
+                ? String(match.id).trim()
+                : "";
+
+            if (!idReal) {
+              observer.next({
+                ncontrol: numcOriginal,
+                archivo: (match.archivo || "").toString().trim(),
+              });
+              observer.complete();
+              return;
+            }
+
+            consultarPorId(idReal, () => {
+              observer.next({
+                ncontrol: numcOriginal,
+                archivo: (match.archivo || "").toString().trim(),
+              });
+              observer.complete();
+            });
+          },
+          () => {
+            fallbackFinal();
+          },
+        );
+      };
+
+      // Si ya se verificó el ID previamente en esta sesión, hacer un único llamado directo
+      if (doc._idVerificado) {
+        consultarPorId(String(doc._idVerificado).trim(), () => {
+          doc._idVerificado = undefined;
+          resolverPorSeguimiento(true);
+        });
+        return;
+      }
+
+      // En buzones donde el ID puede diferir del de Seguimiento (ej. Resoluciones),
+      // resolver primero contra Seguimiento por numc para garantizar el mismo registro/PDF.
+      if (opciones?.preferirSeguimiento && numcOriginal) {
+        resolverPorSeguimiento(true);
+        return;
+      }
+
+      if (idLocalPrincipal) {
+        consultarPorId(idLocalPrincipal, () => {
+          resolverPorSeguimiento(false);
+        });
+      } else {
+        resolverPorSeguimiento(false);
+      }
+    });
+  }
+
+  /**
+   * Consulta el detalle verificado del documento (`WKF_CDocumentoDetalle` validado por `numc`)
+   * para resolver el adjunto más reciente sincronizado entre todas las áreas del sistema y lo abre
    * en una nueva pestaña con parámetro anti-caché.
    */
   abrirDocumentoActualizado(
     doc: any,
-    opciones?: { excluirFichasFirmadas?: boolean; prefijo?: string },
+    opciones?: {
+      excluirFichasFirmadas?: boolean;
+      prefijo?: string;
+      preferirSeguimiento?: boolean;
+    },
   ): void {
     if (!doc) return;
     const numc = (doc.numc || doc.ncontrol || doc.documento || "")
       .toString()
       .trim();
-    const idDoc = doc.idd || doc.id;
     const fallback = (doc.archivo || doc.anom || "").toString().trim();
     const prefijo = opciones?.prefijo || "D";
 
     if (!numc) return;
 
-    const construirUrl = (archivo: string, ncontrolReal?: string) =>
-      this.Dws(
-        btoa(prefijo + (ncontrolReal || numc)) + "/" + archivo,
-      ) +
-      "?t=" +
-      Date.now();
-
-    if (!idDoc) {
-      if (fallback) {
-        window.open(construirUrl(fallback), "_blank", "noopener,noreferrer");
-      }
-      return;
-    }
+    const construirUrl = (archivo: string) =>
+      this.Dws(btoa(prefijo + numc) + "/" + archivo) + "?t=" + Date.now();
 
     // Abrir la pestaña de forma síncrona dentro del clic del usuario para evitar bloqueo de popups
     const win = window.open("", "_blank");
@@ -395,12 +554,12 @@ export class ApiService {
       } catch (_) {}
     }
 
-    const navegar = (archivo: string, ncontrolReal?: string) => {
+    const navegar = (archivo: string) => {
       if (!archivo) {
         if (win && !win.closed) win.close();
         return;
       }
-      const url = construirUrl(archivo, ncontrolReal);
+      const url = construirUrl(archivo);
       if (win && !win.closed) {
         win.location.href = url;
       } else {
@@ -408,16 +567,10 @@ export class ApiService {
       }
     };
 
-    const xAPI: IAPICore = {
-      funcion: "WKF_CDocumentoDetalle",
-      parametros: `1,1,${idDoc}`,
-      valores: "",
-    };
-
-    this.Ejecutar(xAPI).subscribe(
-      (data) => {
-        const detail = data?.Cuerpo?.[0];
-        const numcFinal = (detail?.ncontrol || numc).toString().trim();
+    this.obtenerDetalleVerificado(doc, {
+      preferirSeguimiento: opciones?.preferirSeguimiento,
+    }).subscribe(
+      (detail) => {
         const archivoResuelto =
           this.extraerUltimoAdjunto(detail, {
             excluirFichasFirmadas: opciones?.excluirFichasFirmadas,
@@ -427,7 +580,7 @@ export class ApiService {
           doc.archivo = archivoResuelto;
           doc.anom = archivoResuelto;
         }
-        navegar(archivoResuelto, numcFinal);
+        navegar(archivoResuelto);
       },
       () => {
         navegar(fallback);

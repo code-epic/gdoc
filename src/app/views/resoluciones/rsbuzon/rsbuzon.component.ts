@@ -557,23 +557,17 @@ export class RsbuzonComponent implements OnInit {
     this.totpQrCodeUrl = "";
     this.loadingConstancia = true;
 
-    const idDoc = doc.idd || doc.id || doc.ncontrol || doc.numc;
-    if (idDoc) {
-      this.getQR(idDoc);
+    const qrInicial = doc.ncontrol || doc.numc || doc.idd || doc.id;
+    if (qrInicial) {
+      this.getQR(qrInicial);
     }
 
-    const baseParam = "1,1," + idDoc;
-
-    let xAPI = {} as IAPICore;
-    xAPI.funcion = "WKF_CDocumentoDetalle";
-    xAPI.parametros = baseParam;
-    xAPI.valores = "";
-
-    this.apiService.Ejecutar(xAPI).subscribe(
-      (data) => {
+    this.apiService
+      .obtenerDetalleVerificado(doc, { preferirSeguimiento: true })
+      .subscribe(
+      (res) => {
         this.loadingConstancia = false;
-        if (data && data.Cuerpo && data.Cuerpo.length > 0) {
-          const res = data.Cuerpo[0];
+        if (res) {
           this.constanciaDoc = res;
           const ultimoAdjunto = this.apiService.extraerUltimoAdjunto(res, {
             excluirFichasFirmadas: true,
@@ -1339,6 +1333,7 @@ export class RsbuzonComponent implements OnInit {
     if (!doc) return;
     this.apiService.abrirDocumentoActualizado(doc, {
       excluirFichasFirmadas: true,
+      preferirSeguimiento: true,
     });
   }
 

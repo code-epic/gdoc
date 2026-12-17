@@ -104,7 +104,7 @@
                     </td>
                     <td class="text-right">
                       <div class="actions-container">
-                        <a *ngIf="e.anom!=''" [href]="dwUrl(e.numc, e.anom)" target="_top" rel="noopener noreferrer" class="texto-detalle-pdf" matTooltip="Descargar PDF">
+                        <a *ngIf="e.anom!=''" [href]="dwUrl(e.numc, e.anom)" (click)="verPdfActualizado(e, $event)" target="_blank" rel="noopener noreferrer" class="texto-detalle-pdf" matTooltip="Descargar PDF">
                           <mat-icon class="text-primary">picture_as_pdf</mat-icon>
                         </a>
                       </div>

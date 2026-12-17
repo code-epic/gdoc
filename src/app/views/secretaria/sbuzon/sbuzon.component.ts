@@ -465,7 +465,18 @@ export class SbuzonComponent implements OnInit {
   }
 
   dwUrl(ncontrol: string, archivo: string): string {
-    return this.apiService.Dws(btoa("RS" + ncontrol) + "/" + archivo);
+    return this.apiService.Dws(btoa("D" + ncontrol) + "/" + archivo);
+  }
+
+  verPdfActualizado(doc: any, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!doc) return;
+    this.apiService.abrirDocumentoActualizado(doc, {
+      excluirFichasFirmadas: true,
+    });
   }
 
   fileSelected(e) {
