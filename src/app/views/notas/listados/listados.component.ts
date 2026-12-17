@@ -7,6 +7,7 @@ import { NgxUiLoaderService } from 'ngx-ui-loader';
 import { ApiService, DocumentoAdjunto, IAPICore } from 'src/app/services/apicore/api.service';
 import { LoginService } from 'src/app/services/seguridad/login.service';
 import Swal from 'sweetalert2';
+import jsPDF from 'jspdf';
 
 
 @Component({
@@ -165,7 +166,7 @@ export class ListadosComponent implements OnInit {
   protected aceptar(msj: string) {
 
     Swal.fire({
-      title: 'Impirmir nota de entrega # ' + msj,
+      title: 'Imprimir nota de entrega # ' + msj,
       text: "¿Desde el PDF o Base de Datos?",
       icon: 'warning',
       showCancelButton: true,
@@ -176,83 +177,212 @@ export class ListadosComponent implements OnInit {
       allowEscapeKey: true,
     }).then((result) => {
       if (result.isConfirmed) {
-
-      } else {
-        this.imprimir()
+        this.generarPdfNotaEntrega(msj);
+      } else if (result.dismiss === Swal.DismissReason.cancel) {
+        this.imprimir();
       }
-
-
-
-    })
+    });
   }
 
   notaEntrega(llave: string) {
+    this.llave = llave;
+    this.xAPI.funcion = 'WKF_CNotaEntregaDetalles';
+    this.xAPI.parametros = llave;
 
-    this.xAPI.funcion = 'WKF_CNotaEntregaDetalles'
-    this.xAPI.parametros = llave
-
-    this.ngxService.startLoader("loader-aceptar")
+    this.ngxService.startLoader("loader-aceptar");
 
     this.apiService.Ejecutar(this.xAPI).subscribe(
       (data) => {
-
-        this.reportEntrega = data.Cuerpo
-        this.aceptar(llave)
-
-        this.ngxService.stopLoader("loader-aceptar")
+        this.reportEntrega = Array.isArray(data?.Cuerpo) ? data.Cuerpo : [];
+        this.ngxService.stopLoader("loader-aceptar");
+        if (this.reportEntrega.length === 0) {
+          this.toastrService.warning(
+            'No se encontraron registros para esta nota de entrega.',
+            'Notas de Entrega',
+          );
+          return;
+        }
+        this.aceptar(llave);
       },
       (error) => {
+        console.error('Error al consultar detalles de nota de entrega:', error);
+        this.ngxService.stopLoader("loader-aceptar");
+        this.toastrService.error(
+          'No se pudieron obtener los detalles de la nota de entrega.',
+          'Error',
+        );
       }
-    )
+    );
+  }
+
+  generarPdfNotaEntrega(llave: string) {
+    const registros = this.reportEntrega || [];
+    if (registros.length === 0) {
+      this.toastrService.warning(
+        'No hay registros para generar el PDF de la nota de entrega.',
+        'Notas de Entrega',
+      );
+      return;
+    }
+
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'letter',
+    });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const marginX = 12;
+    const tableW = pageW - marginX * 2;
+    const colWidths = [10, 28, 28, 24, 64, tableW - (10 + 28 + 28 + 24 + 64)];
+    const headers = ['#', 'N-CONTROL', 'N-ORIGEN', 'FECHA', 'UNIDAD O DEPENDENCIA', 'OBSERVACIÓN'];
+
+    const drawHeader = (isFirstPage: boolean): number => {
+      let y = 14;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10);
+      pdf.setTextColor(20, 20, 20);
+      pdf.text('REPÚBLICA BOLIVARIANA DE VENEZUELA', pageW / 2, y, { align: 'center' });
+      y += 5;
+      pdf.text('MINISTERIO DEL PODER POPULAR PARA LA DEFENSA', pageW / 2, y, { align: 'center' });
+      y += 8;
+
+      if (isFirstPage) {
+        pdf.setFontSize(12);
+        pdf.text('NOTA DE ENTREGA DE DOCUMENTO', pageW / 2, y, { align: 'center' });
+        y += 6;
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(70, 70, 70);
+        pdf.text(`Nota N°: ${llave}`, marginX, y);
+        pdf.text(`Fecha de impresión: ${new Date().toLocaleString('es-VE')}`, pageW - marginX, y, { align: 'right' });
+        y += 5;
+      }
+
+      // Cabecera de tabla
+      pdf.setFillColor(23, 43, 77);
+      pdf.rect(marginX, y, tableW, 7.5, 'F');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8);
+      pdf.setTextColor(255, 255, 255);
+      let x = marginX;
+      headers.forEach((h, idx) => {
+        pdf.text(h, x + 2, y + 5);
+        x += colWidths[idx];
+      });
+      return y + 7.5;
+    };
+
+    let y = drawHeader(true);
+
+    registros.forEach((e: any, idx: number) => {
+      const fecha = e?.fcre ? String(e.fcre).substring(0, 10) : '';
+      const udep = (e?.udep || '').toString().toUpperCase();
+      const obs = (e?.obse || e?.observacion || '').toString().toUpperCase();
+
+      const values = [
+        String(idx + 1),
+        (e?.numc || '').toString(),
+        (e?.nori || '').toString(),
+        fecha,
+        udep,
+        obs,
+      ];
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      const wrapped = values.map((val, cIdx) =>
+        pdf.splitTextToSize(val, colWidths[cIdx] - 3),
+      );
+      const maxLines = Math.max(1, ...wrapped.map((lines) => lines.length));
+      const rowH = Math.max(6.5, maxLines * 4 + 2.5);
+
+      if (y + rowH > pageH - 28) {
+        pdf.addPage();
+        y = drawHeader(false);
+      }
+
+      if (idx % 2 === 1) {
+        pdf.setFillColor(245, 247, 250);
+        pdf.rect(marginX, y, tableW, rowH, 'F');
+      }
+      pdf.setDrawColor(190, 198, 208);
+      pdf.rect(marginX, y, tableW, rowH, 'S');
+
+      pdf.setTextColor(20, 20, 20);
+      let x = marginX;
+      wrapped.forEach((lines, cIdx) => {
+        pdf.text(lines, x + 1.5, y + 4.5);
+        x += colWidths[cIdx];
+      });
+      y += rowH;
+    });
+
+    // Bloque final de NOTA
+    if (y + 22 > pageH - 18) {
+      pdf.addPage();
+      y = 20;
+    }
+    y += 10;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9);
+    pdf.setTextColor(20, 20, 20);
+    pdf.text('NOTA:', marginX, y);
+
+    // Pie de página en todas las páginas
+    const totalPages = (pdf.internal as any).getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      pdf.setPage(p);
+      pdf.setDrawColor(180, 180, 180);
+      pdf.line(marginX, pageH - 16, pageW - marginX, pageH - 16);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(80, 80, 80);
+      pdf.text('Ministerio del Poder Popular para la Defensa', marginX, pageH - 11);
+      pdf.text(llave || '', marginX, pageH - 7);
+      pdf.text(`Página ${p} de ${totalPages}  |  Total: ${registros.length} Reg.`, pageW - marginX, pageH - 9, {
+        align: 'right',
+      });
+    }
+
+    const blobUrl = URL.createObjectURL(pdf.output('blob'));
+    window.open(blobUrl, '_blank');
   }
 
   imprimir() {
-    var ventana = window.open("", "_blank");
-    var localtime = new Date().toLocaleString();
-    var contenido = document.getElementById('prtNota').innerHTML
-    ventana.document.write(contenido)
+    const el = document.getElementById('prtNota');
+    if (!el) return;
+    const contenido = el.innerHTML;
+    const ventana = window.open('', '_blank');
+    if (!ventana) {
+      this.toastrService.warning(
+        'El navegador bloqueó la ventana de impresión. Permita ventanas emergentes e intente de nuevo.',
+        'Impresión',
+      );
+      return;
+    }
 
-    ventana.document.head.innerHTML = ` <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>Gestion de Documentos</title>
-    <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
-    
-    <style type="text/css">
-        @media print {
-            body {
-                  margin: 0px;
-                  font-family: Calibri;
-              }
-              .encabezado{
-                text-align:center;
-              }
-              .footer, .push {
-                  height: 5em;
-                  font-size: 12px;
-              }
-              h3 {
-                text-align:center;
-              }
-              .footer, .push {
-                  height: 5em;
-                  font-size: 12px;
-              }
-              .tabla-contenido {
-                border-collapse: collapse;
-                font-family: Arial, Calibre;
-                font-size: 12px;
-            }
-            .wrapper {
-                min-height: 100%;
-                height: auto !important;
-                height: 100%;
-                margin: 0 auto -5em;
-            }
-        }
-    </style>
-     `;
-    ventana.print()
-    ventana.close()
+    ventana.document.open();
+    ventana.document.write(`<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Nota de Entrega - ${this.llave}</title>
+  <style>
+    body { margin: 16px; font-family: Calibri, Arial, sans-serif; color: #000; }
+    h3 { text-align: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 5px 6px; }
+    .footer { margin-top: 24px; font-size: 12px; }
+  </style>
+</head>
+<body>${contenido}</body>
+</html>`);
+    ventana.document.close();
+    setTimeout(() => {
+      ventana.focus();
+      ventana.print();
+    }, 250);
   }
 
 

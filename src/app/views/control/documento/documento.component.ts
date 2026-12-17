@@ -823,9 +823,11 @@ export class DocumentoComponent implements OnInit, OnDestroy {
         this.toppingsaux.setValue("1");
 
         //Carga de Documentos
-        this.bPDF = this.Doc.archivo != "" ? true : false;
+        const archivoActualDoc =
+          this.apiService.extraerUltimoAdjunto(this.Doc) || this.Doc.archivo || "";
+        this.bPDF = archivoActualDoc != "" ? true : false;
         this.download = this.apiService.Dws(
-          btoa("D" + this.Doc.ncontrol) + "/" + this.Doc.archivo,
+          btoa("D" + this.Doc.ncontrol) + "/" + archivoActualDoc,
         );
 
         this.activarTipo = this.validarTipoDoc();
@@ -2401,9 +2403,11 @@ export class DocumentoComponent implements OnInit, OnDestroy {
         });
 
         //Carga de Documentos
-        this.bPDF = this.Doc.archivo != "" ? true : false;
+        const archivoActualDoc =
+          this.apiService.extraerUltimoAdjunto(this.Doc) || this.Doc.archivo || "";
+        this.bPDF = archivoActualDoc != "" ? true : false;
         this.download = this.apiService.Dws(
-          btoa("D" + this.Doc.ncontrol) + "/" + this.Doc.archivo,
+          btoa("D" + this.Doc.ncontrol) + "/" + archivoActualDoc,
         );
 
         this.activarTipo = this.validarTipoDoc();

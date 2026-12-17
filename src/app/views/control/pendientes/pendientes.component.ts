@@ -459,93 +459,19 @@ export class PendientesComponent implements OnInit {
     return this.apiService.Dws(btoa("D" + ncontrol) + "/" + archivo);
   }
 
-  private esFichaFirmadaGenerada(nombreArchivo: string): boolean {
-    const clean = (nombreArchivo || "").toString().trim().toUpperCase();
-    return (
-      clean.startsWith("PC-") ||
-      clean.startsWith("EXT-") ||
-      clean.startsWith("VAR-")
-    );
-  }
-
   /**
-   * Al hacer clic en el botón PDF del buscador general, abre el documento escaneado original.
-   * Si el campo `archivo` apunta a la ficha firmada generada (PC-/EXT-/VAR-), consulta
-   * WKF_CDocumentoDetalle y extrae el archivo escaneado original del historial de adjuntos.
+   * Al hacer clic en el botón PDF del buscador general, abre siempre el documento escaneado
+   * más reciente (consultando WKF_CDocumentoDetalle y omitiendo fichas firmadas PC-/EXT-/VAR-).
    */
   abrirPdfOriginal(e: any, event?: Event): void {
     if (event) {
       event.preventDefault();
       event.stopPropagation();
     }
-    if (!e || !e.archivo) return;
-
-    const archivoActual = String(e.archivo).trim();
-
-    // Si ya se resolvió antes o no es una ficha firmada generada, abrir directo
-    if (e._archivoOriginal) {
-      window.open(this.dwUrl(e.numc, e._archivoOriginal), "_blank", "noopener,noreferrer");
-      return;
-    }
-    if (!this.esFichaFirmadaGenerada(archivoActual) || !e.id) {
-      window.open(this.dwUrl(e.numc, archivoActual), "_blank", "noopener,noreferrer");
-      return;
-    }
-
-    const xAPI: IAPICore = {
-      funcion: "WKF_CDocumentoDetalle",
-      parametros: `1,1,${e.id}`,
-      valores: "",
-    };
-
-    this.apiService.Ejecutar(xAPI).subscribe(
-      (data) => {
-        let archivoOriginal = archivoActual;
-        try {
-          const detail = data?.Cuerpo?.[0];
-          if (detail && detail.hz_adjunto) {
-            const rawHz =
-              typeof detail.hz_adjunto === "string"
-                ? JSON.parse(detail.hz_adjunto)
-                : detail.hz_adjunto;
-            const lista = Array.isArray(rawHz)
-              ? rawHz.map((item: any) =>
-                  typeof item === "string" ? JSON.parse(item) : item,
-                )
-              : [];
-
-            // Filtrar adjuntos que NO son fichas firmadas generadas (PC-/EXT-/VAR-)
-            const originales = lista.filter(
-              (item: any) =>
-                item?.nombre && !this.esFichaFirmadaGenerada(item.nombre),
-            );
-            if (originales.length > 0) {
-              // Tomar el adjunto original (el primero/más antiguo que coincide con el escaneo inicial)
-              archivoOriginal = originales[0].nombre;
-            }
-          }
-        } catch (err) {
-          console.warn(
-            "[Buscador] No se pudo parsear historial de adjuntos, usando archivo actual:",
-            err,
-          );
-        }
-
-        e._archivoOriginal = archivoOriginal;
-        window.open(
-          this.dwUrl(e.numc, archivoOriginal),
-          "_blank",
-          "noopener,noreferrer",
-        );
-      },
-      () => {
-        window.open(
-          this.dwUrl(e.numc, archivoActual),
-          "_blank",
-          "noopener,noreferrer",
-        );
-      },
-    );
+    if (!e || (!e.archivo && !e.anom)) return;
+    this.apiService.abrirDocumentoActualizado(e, {
+      excluirFichasFirmadas: true,
+    });
   }
 
   open(content) {
@@ -692,49 +618,82 @@ export class PendientesComponent implements OnInit {
   }
 
   fileSelected(e) {
-    this.lblFile = e.target.files[0].name;
-    this.archivos.push(e.target.files[0]);
+    if (!e?.target?.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    this.lblFile = file.name;
+    this.archivos = [file];
     this.btnEnviar = true;
   }
 
   async SubirArchivo(e, posicion) {
+    if (!this.archivos || this.archivos.length === 0) return;
+    const docItem = this.bzSeguimiento[posicion];
+    const nombreArchivo = this.archivos[0].name;
+    const numControlActual = this.numControl;
     var frm = new FormData(document.forms.namedItem("forma"));
-    this.bzSeguimiento[posicion].statusprogreso = true;
+    if (docItem) docItem.statusprogreso = true;
     this.btnEnviar = false;
     try {
       await this.fileService.EnviarArchivosProgress(frm).subscribe({
         next: (event) => {
-          this.bzSeguimiento[posicion].progreso = event.progress;
+          if (docItem) docItem.progreso = event.progress;
           if (event.state === "DONE") {
-            this.bzSeguimiento[posicion].anom = "X";
-            this.cargarSubDetalle();
+            if (docItem) {
+              docItem.anom = nombreArchivo;
+              docItem.archivo = nombreArchivo;
+              docItem._archivoOriginal = undefined;
+            }
+            this.cargarSubDetalle(nombreArchivo, numControlActual, docItem);
           }
         },
         error: (err) => {
           this.toastrService.error(err, `GDoc Adjunto`);
           console.error("Error al subir el archivo:", err);
+          if (docItem) {
+            docItem.statusprogreso = false;
+            docItem.progreso = 0;
+          }
         },
         complete: () => {
-          this.bzSeguimiento[posicion].statusprogreso = false;
-          this.bzSeguimiento[posicion].progreso = 0;
+          if (docItem) {
+            docItem.statusprogreso = false;
+            docItem.progreso = 0;
+          }
         },
       });
     } catch (error) {
       console.error(error);
+      if (docItem) {
+        docItem.statusprogreso = false;
+        docItem.progreso = 0;
+      }
     }
   }
 
-  cargarSubDetalle() {
+  cargarSubDetalle(
+    nombreArchivo?: string,
+    numControl?: string,
+    docItem?: any,
+  ) {
+    const archivoFinal = nombreArchivo || this.archivos[0]?.name || "";
+    const documentoFinal = numControl || this.numControl;
+    if (!archivoFinal || !documentoFinal) return;
+
     this.xAPI = {} as IAPICore;
     this.xAPI.funcion = "WKF_ADocumentoAdjunto";
     this.xAPI.parametros = "";
-    this.DocAdjunto.archivo = this.archivos[0].name;
+    this.DocAdjunto.archivo = archivoFinal;
     this.DocAdjunto.usuario = this.loginService.Usuario.id;
-    this.DocAdjunto.documento = this.numControl;
+    this.DocAdjunto.documento = documentoFinal;
     this.xAPI.valores = JSON.stringify(this.DocAdjunto);
     this.apiService.Ejecutar(this.xAPI).subscribe(
       (xdata) => {
         if (xdata.tipo == 1) {
+          if (docItem) {
+            docItem.archivo = archivoFinal;
+            docItem.anom = archivoFinal;
+            docItem._archivoOriginal = undefined;
+          }
           if (this.fileInput) this.fileInput.nativeElement.value = "";
           this.lblFile = "";
           this.archivos = [];

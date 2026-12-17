@@ -506,6 +506,15 @@ export class SpresidencialComponent implements OnInit {
     return this.apiService.Dws(btoa("D" + ncontrol) + '/' + archivo)
   }
 
+  verPdfActualizado(doc: any, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!doc) return;
+    this.apiService.abrirDocumentoActualizado(doc);
+  }
+
   getDetalle(e): string {
 
     if (e.s_cuenta == '') {

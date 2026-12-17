@@ -243,6 +243,161 @@ export class ApiService {
     return this.URL + "dw/" + peticion;
   }
 
+  esFichaFirmadaGenerada(nombreArchivo: string): boolean {
+    const clean = (nombreArchivo || "").toString().trim().toUpperCase();
+    return (
+      clean.startsWith("PC-") ||
+      clean.startsWith("EXT-") ||
+      clean.startsWith("VAR-")
+    );
+  }
+
+  /**
+   * Extrae el nombre del adjunto más reciente registrado en `hz_adjunto` (o `archivo` como respaldo)
+   * a partir de la respuesta de `WKF_CDocumentoDetalle`.
+   */
+  extraerUltimoAdjunto(
+    detail: any,
+    opciones?: { excluirFichasFirmadas?: boolean },
+  ): string {
+    if (!detail) return "";
+    const excluirFichas = !!opciones?.excluirFichasFirmadas;
+    const archivoDetalle = (detail.archivo || detail.anom || "")
+      .toString()
+      .trim();
+
+    try {
+      if (detail.hz_adjunto) {
+        const rawHz =
+          typeof detail.hz_adjunto === "string"
+            ? JSON.parse(detail.hz_adjunto)
+            : detail.hz_adjunto;
+        const lista = Array.isArray(rawHz)
+          ? rawHz
+              .map((item: any) => {
+                if (!item) return null;
+                return typeof item === "string" ? JSON.parse(item) : item;
+              })
+              .filter(
+                (item: any) =>
+                  item &&
+                  typeof item.nombre === "string" &&
+                  item.nombre.trim() !== "",
+              )
+          : [];
+
+        const candidatos = excluirFichas
+          ? lista.filter(
+              (item: any) => !this.esFichaFirmadaGenerada(item.nombre),
+            )
+          : lista;
+
+        if (candidatos.length > 0) {
+          let masReciente = candidatos[0];
+          let maxTime = Date.parse(masReciente.fecha || masReciente.fcre || "");
+          for (let i = 1; i < candidatos.length; i++) {
+            const actual = candidatos[i];
+            const t = Date.parse(actual.fecha || actual.fcre || "");
+            if (isNaN(maxTime) || (!isNaN(t) && t >= maxTime)) {
+              masReciente = actual;
+              maxTime = t;
+            } else if (isNaN(t)) {
+              // Sin fecha válida, priorizar el último registro del arreglo
+              masReciente = actual;
+            }
+          }
+          return masReciente.nombre.toString().trim();
+        }
+      }
+    } catch (err) {
+      console.warn("[ApiService] Error parseando hz_adjunto:", err);
+    }
+
+    if (
+      archivoDetalle &&
+      (!excluirFichas || !this.esFichaFirmadaGenerada(archivoDetalle))
+    ) {
+      return archivoDetalle;
+    }
+    return archivoDetalle;
+  }
+
+  /**
+   * Consulta el detalle actualizado del documento (`WKF_CDocumentoDetalle`) para resolver
+   * el adjunto más reciente (sincronizado entre todas las áreas del sistema) y lo abre
+   * en una nueva pestaña con parámetro anti-caché.
+   */
+  abrirDocumentoActualizado(
+    doc: any,
+    opciones?: { excluirFichasFirmadas?: boolean; prefijo?: string },
+  ): void {
+    if (!doc) return;
+    const numc = (doc.numc || doc.ncontrol || doc.documento || "")
+      .toString()
+      .trim();
+    const idDoc = doc.idd || doc.id;
+    const fallback = (doc.archivo || doc.anom || "").toString().trim();
+    const prefijo = opciones?.prefijo || "D";
+
+    if (!numc) return;
+
+    const construirUrl = (archivo: string) =>
+      this.Dws(btoa(prefijo + numc) + "/" + archivo) + "?t=" + Date.now();
+
+    if (!idDoc) {
+      if (fallback) {
+        window.open(construirUrl(fallback), "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+
+    // Abrir la pestaña de forma síncrona dentro del clic del usuario para evitar bloqueo de popups
+    const win = window.open("", "_blank");
+    if (win) {
+      try {
+        win.opener = null;
+      } catch (_) {}
+    }
+
+    const navegar = (archivo: string) => {
+      if (!archivo) {
+        if (win && !win.closed) win.close();
+        return;
+      }
+      const url = construirUrl(archivo);
+      if (win && !win.closed) {
+        win.location.href = url;
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    };
+
+    const xAPI: IAPICore = {
+      funcion: "WKF_CDocumentoDetalle",
+      parametros: `1,1,${idDoc}`,
+      valores: "",
+    };
+
+    this.Ejecutar(xAPI).subscribe(
+      (data) => {
+        const detail = data?.Cuerpo?.[0];
+        const archivoResuelto =
+          this.extraerUltimoAdjunto(detail, {
+            excluirFichasFirmadas: opciones?.excluirFichasFirmadas,
+          }) || fallback;
+
+        if (archivoResuelto) {
+          doc.archivo = archivoResuelto;
+          doc.anom = archivoResuelto;
+        }
+        navegar(archivoResuelto);
+      },
+      () => {
+        navegar(fallback);
+      },
+    );
+  }
+
   DwsImg(peticion: string) {
     const ruta = this.URL + "dwsimg/" + peticion;
     // console.log(ruta)

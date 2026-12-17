@@ -528,9 +528,11 @@ export class RsentradasComponent implements OnInit {
         });
 
         //Carga de Documentos
-        this.bPDF = this.Doc.archivo != "" ? true : false;
+        const archivoActualDoc =
+          this.apiService.extraerUltimoAdjunto(this.Doc) || this.Doc.archivo || "";
+        this.bPDF = archivoActualDoc != "" ? true : false;
         this.download = this.apiService.Dws(
-          btoa("D" + this.Doc.ncontrol) + "/" + this.Doc.archivo,
+          btoa("D" + this.Doc.ncontrol) + "/" + archivoActualDoc,
         );
         this.nControl = this.Doc.ncontrol;
         this.unidad = this.Doc.unidad;

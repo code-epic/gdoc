@@ -575,6 +575,12 @@ export class RsbuzonComponent implements OnInit {
         if (data && data.Cuerpo && data.Cuerpo.length > 0) {
           const res = data.Cuerpo[0];
           this.constanciaDoc = res;
+          const ultimoAdjunto = this.apiService.extraerUltimoAdjunto(res);
+          if (ultimoAdjunto) {
+            this.constanciaDoc.archivo = ultimoAdjunto;
+            doc.anom = ultimoAdjunto;
+            doc.archivo = ultimoAdjunto;
+          }
           console.log(res);
           if (res.fcreacion)
             this.constanciaDoc.fcreacion = res.fcreacion.substring(0, 10);
@@ -1321,6 +1327,15 @@ export class RsbuzonComponent implements OnInit {
 
   dwUrl(ncontrol: string, archivo: string): string {
     return this.apiService.Dws(btoa("D" + ncontrol) + "/" + archivo);
+  }
+
+  verPdfActualizado(doc: any, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!doc) return;
+    this.apiService.abrirDocumentoActualizado(doc);
   }
 
   async crearCarpeta() {

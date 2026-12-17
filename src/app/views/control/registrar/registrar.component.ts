@@ -509,49 +509,80 @@ export class RegistrarComponent implements OnInit {
   }
 
   fileSelected(e) {
-    this.lblFile = e.target.files[0].name;
-    this.archivos.push(e.target.files[0]);
+    if (!e?.target?.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    this.lblFile = file.name;
+    this.archivos = [file];
     this.btnEnviar = true;
   }
 
   async SubirArchivo(e, posicion) {
+    if (!this.archivos || this.archivos.length === 0) return;
+    const docItem = this.buzon[posicion];
+    const nombreArchivo = this.archivos[0].name;
+    const numControlActual = this.numControl;
     var frm = new FormData(document.forms.namedItem("forma"));
-    this.buzon[posicion].statusprogreso = true;
+    if (docItem) docItem.statusprogreso = true;
     this.btnEnviar = false;
     try {
       await this.fileService.EnviarArchivosProgress(frm).subscribe({
         next: (event) => {
-          this.buzon[posicion].progreso = event.progress;
+          if (docItem) docItem.progreso = event.progress;
           if (event.state === "DONE") {
-            this.buzon[posicion].anom = "X";
-            this.cargarSubDetalle();
+            if (docItem) {
+              docItem.anom = nombreArchivo;
+              docItem.archivo = nombreArchivo;
+            }
+            this.cargarSubDetalle(nombreArchivo, numControlActual, docItem);
           }
         },
         error: (err) => {
           this.toastrService.error(err, `GDoc Adjunto`);
           console.error("Error al subir el archivo:", err);
+          if (docItem) {
+            docItem.statusprogreso = false;
+            docItem.progreso = 0;
+          }
         },
         complete: () => {
-          this.buzon[posicion].statusprogreso = false;
-          this.buzon[posicion].progreso = 0;
+          if (docItem) {
+            docItem.statusprogreso = false;
+            docItem.progreso = 0;
+          }
         },
       });
     } catch (error) {
       console.error(error);
+      if (docItem) {
+        docItem.statusprogreso = false;
+        docItem.progreso = 0;
+      }
     }
   }
 
-  cargarSubDetalle() {
+  cargarSubDetalle(
+    nombreArchivo?: string,
+    numControl?: string,
+    docItem?: any,
+  ) {
+    const archivoFinal = nombreArchivo || this.archivos[0]?.name || "";
+    const documentoFinal = numControl || this.numControl;
+    if (!archivoFinal || !documentoFinal) return;
+
     this.xAPI = {} as IAPICore;
     this.xAPI.funcion = "WKF_ADocumentoAdjunto";
     this.xAPI.parametros = "";
-    this.DocAdjunto.archivo = this.archivos[0].name;
+    this.DocAdjunto.archivo = archivoFinal;
     this.DocAdjunto.usuario = this.loginService.Usuario.id;
-    this.DocAdjunto.documento = this.numControl;
+    this.DocAdjunto.documento = documentoFinal;
     this.xAPI.valores = JSON.stringify(this.DocAdjunto);
     this.apiService.Ejecutar(this.xAPI).subscribe(
       (xdata) => {
         if (xdata.tipo == 1) {
+          if (docItem) {
+            docItem.anom = archivoFinal;
+            docItem.archivo = archivoFinal;
+          }
           if (this.fileInput) this.fileInput.nativeElement.value = "";
           this.lblFile = "";
           this.archivos = [];

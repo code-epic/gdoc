@@ -82,7 +82,7 @@
                     <button mat-icon-button aria-label="Acciones" style="color: #475569;" (click)="open(observacion, e.idd)" matTooltip="Redistribuir Documento">
                       <mat-icon style="font-size: 1.3rem;">account_tree</mat-icon>
                     </button>
-                    <a [href]="dwUrl(e.numc, e.anom)" target="top" rel="noopener noreferrer" class="pdf-icon-link" matTooltip="Descargar Documento (PDF)">
+                    <a [href]="dwUrl(e.numc, e.anom)" (click)="verPdfActualizado(e, $event)" target="top" rel="noopener noreferrer" class="pdf-icon-link" matTooltip="Descargar Documento (PDF)">
                       <mat-icon class="text-danger">picture_as_pdf</mat-icon>
                     </a>
                   </div>
@@ -199,7 +199,7 @@
             <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 shadow-sm font-weight-bold mr-2" (click)="exportarPDF()">
                 <i class="fa fa-file-pdf-o mr-1"></i> PDF
             </button>
-            <a [href]="dwUrl(docSeleccionado?.numc, docSeleccionado?.anom)" target="_blank" rel="noopener noreferrer" 
+            <a [href]="dwUrl(docSeleccionado?.numc, docSeleccionado?.anom)" (click)="verPdfActualizado(docSeleccionado, $event)" target="_blank" rel="noopener noreferrer" 
                class="btn btn-sm btn-outline-danger rounded-pill px-3 shadow-sm font-weight-bold mr-3">
                 <i class="fa fa-download mr-1"></i> Original
             </a>

@@ -179,7 +179,7 @@
                     </td>
                     <td class="text-right">
                       <div class="actions-container">
-                        <a [href]="dwUrl(e.numc, e.anom)" target="_top" rel="noopener noreferrer" mat-icon-button
+                        <a [href]="dwUrl(e.numc, e.anom)" (click)="verPdfActualizado(e, $event)" target="_top" rel="noopener noreferrer" mat-icon-button
                           matTooltip="Descargar PDF">
                           <mat-icon class="text-red">picture_as_pdf</mat-icon>
                         </a>

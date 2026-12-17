@@ -165,7 +165,7 @@
               <td>{{i + 1}}</td>
               <td align="center">{{e.numc }}</td>
               <td align="center">{{e.nori }}</td>
-              <td align="center">{{e.fcre.substring(0,10) }}</td>
+              <td align="center">{{ e.fcre ? e.fcre.substring(0,10) : '' }}</td>
               <td>{{ e.udep | uppercase }}</td>
               <td></td>
             </tr>

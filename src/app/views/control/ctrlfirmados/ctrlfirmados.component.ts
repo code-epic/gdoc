@@ -477,6 +477,15 @@ export class CtrlfirmadosComponent implements OnInit, OnDestroy {
     return this.apiService.Dws(btoa("D" + ncontrol) + "/" + archivo);
   }
 
+  verPdfActualizado(doc: any, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!doc) return;
+    this.apiService.abrirDocumentoActualizado(doc);
+  }
+
   getDetalle(e: any): string {
     if (!e) return "";
     if (e.s_cuenta == "") {
