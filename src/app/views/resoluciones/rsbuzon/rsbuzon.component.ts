@@ -575,7 +575,9 @@ export class RsbuzonComponent implements OnInit {
         if (data && data.Cuerpo && data.Cuerpo.length > 0) {
           const res = data.Cuerpo[0];
           this.constanciaDoc = res;
-          const ultimoAdjunto = this.apiService.extraerUltimoAdjunto(res);
+          const ultimoAdjunto = this.apiService.extraerUltimoAdjunto(res, {
+            excluirFichasFirmadas: true,
+          });
           if (ultimoAdjunto) {
             this.constanciaDoc.archivo = ultimoAdjunto;
             doc.anom = ultimoAdjunto;
@@ -1335,7 +1337,9 @@ export class RsbuzonComponent implements OnInit {
       event.stopPropagation();
     }
     if (!doc) return;
-    this.apiService.abrirDocumentoActualizado(doc);
+    this.apiService.abrirDocumentoActualizado(doc, {
+      excluirFichasFirmadas: true,
+    });
   }
 
   async crearCarpeta() {

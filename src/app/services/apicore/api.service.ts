@@ -252,6 +252,34 @@ export class ApiService {
     );
   }
 
+  private parseFechaAdjunto(raw: any): number {
+    if (!raw) return NaN;
+    const str = String(raw).trim();
+    if (!str) return NaN;
+    // Formato MySQL "YYYY-MM-DD HH:mm:ss" -> "YYYY-MM-DDTHH:mm:ss" (compatible con Safari/Chrome)
+    const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(str)
+      ? str.replace(/\s+/, "T")
+      : str;
+    const direct = Date.parse(normalized);
+    if (!isNaN(direct)) return direct;
+    // Formato "DD/MM/YYYY HH:mm:ss" o "DD-MM-YYYY HH:mm:ss"
+    const m = str.match(
+      /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+    );
+    if (m) {
+      const year = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+      return new Date(
+        year,
+        parseInt(m[2], 10) - 1,
+        parseInt(m[1], 10),
+        parseInt(m[4] || "0", 10),
+        parseInt(m[5] || "0", 10),
+        parseInt(m[6] || "0", 10),
+      ).getTime();
+    }
+    return NaN;
+  }
+
   /**
    * Extrae el nombre del adjunto más reciente registrado en `hz_adjunto` (o `archivo` como respaldo)
    * a partir de la respuesta de `WKF_CDocumentoDetalle`.
@@ -294,10 +322,14 @@ export class ApiService {
 
         if (candidatos.length > 0) {
           let masReciente = candidatos[0];
-          let maxTime = Date.parse(masReciente.fecha || masReciente.fcre || "");
+          let maxTime = this.parseFechaAdjunto(
+            masReciente.fecha || masReciente.fcre || "",
+          );
           for (let i = 1; i < candidatos.length; i++) {
             const actual = candidatos[i];
-            const t = Date.parse(actual.fecha || actual.fcre || "");
+            const t = this.parseFechaAdjunto(
+              actual.fecha || actual.fcre || "",
+            );
             if (isNaN(maxTime) || (!isNaN(t) && t >= maxTime)) {
               masReciente = actual;
               maxTime = t;
@@ -341,8 +373,12 @@ export class ApiService {
 
     if (!numc) return;
 
-    const construirUrl = (archivo: string) =>
-      this.Dws(btoa(prefijo + numc) + "/" + archivo) + "?t=" + Date.now();
+    const construirUrl = (archivo: string, ncontrolReal?: string) =>
+      this.Dws(
+        btoa(prefijo + (ncontrolReal || numc)) + "/" + archivo,
+      ) +
+      "?t=" +
+      Date.now();
 
     if (!idDoc) {
       if (fallback) {
@@ -359,12 +395,12 @@ export class ApiService {
       } catch (_) {}
     }
 
-    const navegar = (archivo: string) => {
+    const navegar = (archivo: string, ncontrolReal?: string) => {
       if (!archivo) {
         if (win && !win.closed) win.close();
         return;
       }
-      const url = construirUrl(archivo);
+      const url = construirUrl(archivo, ncontrolReal);
       if (win && !win.closed) {
         win.location.href = url;
       } else {
@@ -381,6 +417,7 @@ export class ApiService {
     this.Ejecutar(xAPI).subscribe(
       (data) => {
         const detail = data?.Cuerpo?.[0];
+        const numcFinal = (detail?.ncontrol || numc).toString().trim();
         const archivoResuelto =
           this.extraerUltimoAdjunto(detail, {
             excluirFichasFirmadas: opciones?.excluirFichasFirmadas,
@@ -390,7 +427,7 @@ export class ApiService {
           doc.archivo = archivoResuelto;
           doc.anom = archivoResuelto;
         }
-        navegar(archivoResuelto);
+        navegar(archivoResuelto, numcFinal);
       },
       () => {
         navegar(fallback);
